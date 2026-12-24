@@ -109,6 +109,35 @@
           </div>
         </div>
 
+        <!-- Quick 1/2/3/4 Instant Upgrade Strip (No need to open B menu!) -->
+        <div class="quick-upg-row" id="quick-upg-row">
+          <button class="qupg-chip" id="qupg-rpm" data-upg="rpm" title="快捷键 1：突破射速极限">
+            <span class="kcap">1</span>
+            <span class="qname">⚡射速</span>
+            <span class="qlv" id="qlv-rpm">Lv.1</span>
+            <span class="qcost" id="qcost-rpm">☀60</span>
+          </button>
+          <button class="qupg-chip" id="qupg-cooling" data-upg="cooling" title="快捷键 2：高压水冷散热">
+            <span class="kcap">2</span>
+            <span class="qname">💨散热</span>
+            <span class="qlv" id="qlv-cooling">Lv.1</span>
+            <span class="qcost" id="qcost-cooling">☀50</span>
+          </button>
+          <button class="qupg-chip" id="qupg-damage" data-upg="damage" title="快捷键 3：重火力穿甲豌豆">
+            <span class="kcap">3</span>
+            <span class="qname">🟢穿甲</span>
+            <span class="qlv" id="qlv-damage">Lv.1</span>
+            <span class="qcost" id="qcost-damage">☀65</span>
+          </button>
+          <button class="qupg-chip" id="qupg-repair" data-upg="repair" title="快捷键 4：坚果木墙修补">
+            <span class="kcap">4</span>
+            <span class="qname">🛡️修墙</span>
+            <span class="qcost" id="qcost-repair">☀45</span>
+          </button>
+        </div>
+
+        <div id="quick-toast" class="quick-toast hidden"></div>
+
         <div class="skills-row">
           <div class="skill-chip" id="skill-cherry">
             <span class="kcap">Q</span>
@@ -165,7 +194,7 @@
         <div class="upgrade-grid">
           <button class="upg-item" data-upg="rpm">
             <div class="upg-top">
-              <span class="upg-name">⚡ 突破射速极限</span>
+              <span class="upg-name"><span class="kcap">1</span> ⚡ 突破射速极限</span>
               <span class="upg-lv" id="lv-rpm">Lv.1 / 10</span>
             </div>
             <div class="upg-desc" id="desc-rpm">最高可升至 10 级！持续叠加射速直破 3600 RPM</div>
@@ -174,7 +203,7 @@
 
           <button class="upg-item" data-upg="cooling">
             <div class="upg-top">
-              <span class="upg-name">💨 高压水冷散热</span>
+              <span class="upg-name"><span class="kcap">2</span> 💨 高压水冷散热</span>
               <span class="upg-lv" id="lv-cooling">Lv.1 / 10</span>
             </div>
             <div class="upg-desc" id="desc-cooling">最高可升至 10 级！大幅降低产热并极大加快冷却</div>
@@ -183,7 +212,7 @@
 
           <button class="upg-item" data-upg="damage">
             <div class="upg-top">
-              <span class="upg-name">🟢 重火力穿甲豌豆</span>
+              <span class="upg-name"><span class="kcap">3</span> 🟢 重火力穿甲豌豆</span>
               <span class="upg-lv" id="lv-damage">Lv.1 / 10</span>
             </div>
             <div class="upg-desc" id="desc-damage">最高可升至 10 级！Lv.5/8/10 逐步解锁 1/2/3 重穿透</div>
@@ -192,7 +221,7 @@
 
           <button class="upg-item" data-upg="repair">
             <div class="upg-top">
-              <span class="upg-name">🛡️ 坚果木墙修补</span>
+              <span class="upg-name"><span class="kcap">4</span> 🛡️ 坚果木墙修补</span>
               <span class="upg-lv" id="lv-repair">可重复购买</span>
             </div>
             <div class="upg-desc">恢复 42% 防线耐久并永久提升 15 点耐久上限</div>
@@ -325,9 +354,9 @@
         <div class="controls-strip">
           <span><span class="kcap">左键</span> 扫射</span>
           <span><span class="kcap">右键</span> 放大</span>
+          <span><span class="kcap">1-4</span> 直接升级</span>
           <span><span class="kcap">Q/E</span> 樱桃/辣椒</span>
           <span><span class="kcap">R</span> 散热</span>
-          <span><span class="kcap">B</span> 升级</span>
           <span><span class="kcap">ESC</span> 暂停</span>
         </div>
       </div>

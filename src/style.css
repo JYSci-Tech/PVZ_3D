@@ -366,6 +366,78 @@ html, body, #app {
 .rpm-unit { font-size: 10px; color: #95a7c4; letter-spacing: 0.05em; }
 
 .skills-row { display: flex; gap: 8px; width: 100%; justify-content: center; }
+
+/* Direct 1/2/3/4 Quick-Upgrade Strip right above skills */
+.quick-upg-row {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  justify-content: center;
+  pointer-events: auto;
+}
+.qupg-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #aab9d1;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.qupg-chip.affordable {
+  border-color: rgba(154, 245, 76, 0.55);
+  background: rgba(124, 224, 48, 0.16);
+  color: #efffe0;
+  box-shadow: 0 0 10px rgba(132, 238, 52, 0.18);
+}
+.qupg-chip.affordable:hover {
+  transform: translateY(-1px);
+  background: rgba(138, 240, 56, 0.28);
+}
+.qupg-chip.maxed {
+  border-color: rgba(255, 214, 72, 0.35);
+  background: rgba(255, 214, 72, 0.08);
+  color: #ffe285;
+  opacity: 0.82;
+}
+.qupg-chip.flash-ok {
+  transform: scale(1.08);
+  border-color: #d4ff66;
+  background: rgba(176, 255, 84, 0.38);
+}
+.qupg-chip.flash-no {
+  border-color: #ff5c4d;
+  background: rgba(255, 68, 54, 0.25);
+}
+.qlv { color: #a8f864; font-weight: 700; }
+.qcost { color: #ffe26a; font-weight: 700; }
+.qupg-chip:not(.affordable):not(.maxed) .qcost { color: #8c9bb5; }
+
+.quick-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 5px 14px;
+  border-radius: 99px;
+  background: rgba(14, 22, 34, 0.86);
+  border: 1px solid rgba(164, 255, 84, 0.55);
+  color: #dcff94;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.quick-toast.warn {
+  border-color: rgba(255, 102, 78, 0.65);
+  color: #ff9c8a;
+}
 .skill-chip {
   display: flex;
   align-items: center;

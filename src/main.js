@@ -55,6 +55,7 @@ const skillCherryEl = document.getElementById('skill-cherry');
 const cdCherryEl = document.getElementById('cd-cherry');
 const skillJalapenoEl = document.getElementById('skill-jalapeno');
 const cdJalapenoEl = document.getElementById('cd-jalapeno');
+const quickToastEl = document.getElementById('quick-toast');
 
 const centerBannerEl = document.getElementById('center-banner');
 const bannerTitleEl = document.getElementById('banner-title');
@@ -230,6 +231,7 @@ const state = {
   // Timers
   hitmarkerTimer: 0,
   bannerTimer: 0,
+  quickToastTimer: 0,
   damageFlashTimer: 0,
   netSyncTimer: 0,
   peerStateSendTimer: 0,
@@ -777,6 +779,45 @@ function refreshUpgradeUI() {
   }
 }
 
+function showQuickToast(text, warn = false) {
+  quickToastEl.textContent = text;
+  quickToastEl.classList.toggle('warn', warn);
+  quickToastEl.classList.remove('hidden');
+  state.quickToastTimer = 1.65;
+}
+
+function pulseQuickUpgradeChip(key, ok) {
+  const chip = document.getElementById(`qupg-${key}`);
+  if (!chip) return;
+  const cls = ok ? 'flash-ok' : 'flash-no';
+  chip.classList.remove('flash-ok', 'flash-no');
+  void chip.offsetWidth;
+  chip.classList.add(cls);
+  setTimeout(() => chip.classList.remove(cls), 220);
+}
+
+function refreshQuickUpgradeBar() {
+  ['rpm', 'cooling', 'damage'].forEach((key) => {
+    const lv = state.upgrades[key];
+    const maxed = lv >= MAX_UPGRADE_LEVEL;
+    const cost = maxed ? 0 : UPGRADE_COSTS[key][lv - 1];
+    const chip = document.getElementById(`qupg-${key}`);
+    const lvEl = document.getElementById(`qlv-${key}`);
+    const costEl = document.getElementById(`qcost-${key}`);
+    if (lvEl) lvEl.textContent = maxed ? 'MAX' : `Lv.${lv}`;
+    if (costEl) costEl.textContent = maxed ? '' : `☀${cost}`;
+    if (chip) {
+      chip.classList.toggle('maxed', maxed);
+      chip.classList.toggle('affordable', !maxed && state.sun >= cost);
+    }
+  });
+
+  const repChip = document.getElementById('qupg-repair');
+  const repCost = document.getElementById('qcost-repair');
+  if (repCost) repCost.textContent = `☀${UPGRADE_COSTS.repair}`;
+  if (repChip) repChip.classList.toggle('affordable', state.sun >= UPGRADE_COSTS.repair);
+}
+
 function buyUpgrade(key, { fromNetwork = false } = {}) {
   // Guest forwards upgrade request to Host so shared sun & upgrade levels stay authoritative!
   if (!isAuthority() && !fromNetwork) {
@@ -784,27 +825,54 @@ function buyUpgrade(key, { fromNetwork = false } = {}) {
     return;
   }
 
+  let toastText = '';
   if (key === 'repair') {
-    if (state.sun < UPGRADE_COSTS.repair) return;
+    if (state.sun < UPGRADE_COSTS.repair) {
+      if (!fromNetwork) {
+        pulseQuickUpgradeChip(key, false);
+        showQuickToast(`阳光不足（修墙需要 ☀${UPGRADE_COSTS.repair}）`, true);
+      }
+      return;
+    }
     state.sun -= UPGRADE_COSTS.repair;
     state.maxHp += 15;
     state.hp = Math.min(state.maxHp, state.hp + Math.round(state.maxHp * 0.42));
     sound.playPowerup();
+    toastText = `🛡️ 防线已修补（耐久 ${Math.ceil(state.hp)}/${state.maxHp}）`;
   } else {
     const lv = state.upgrades[key];
-    if (lv >= MAX_UPGRADE_LEVEL) return;
+    if (lv >= MAX_UPGRADE_LEVEL) {
+      if (!fromNetwork) {
+        pulseQuickUpgradeChip(key, false);
+        showQuickToast('该项强化已达 Lv.10 满级！', true);
+      }
+      return;
+    }
     const cost = UPGRADE_COSTS[key][lv - 1];
-    if (state.sun < cost) return;
+    if (state.sun < cost) {
+      if (!fromNetwork) {
+        pulseQuickUpgradeChip(key, false);
+        showQuickToast(`阳光不足（需要 ☀${cost}）`, true);
+      }
+      return;
+    }
     state.sun -= cost;
     state.upgrades[key] = lv + 1;
     sound.playPowerup();
+    if (key === 'rpm') toastText = `⚡ 射速升至 Lv.${lv + 1}/10（${getBaseRpm()} RPM）`;
+    else if (key === 'cooling') toastText = `💨 散热升至 Lv.${lv + 1}/10（冷却 ${getCoolRateMult().toFixed(2)}×）`;
+    else if (key === 'damage') toastText = `🟢 穿甲升至 Lv.${lv + 1}/10（单发 ${DAMAGE_TIERS[lv]} 伤 · 穿透 ${getPierceCount()}）`;
   }
 
+  pulseQuickUpgradeChip(key, true);
+  if (toastText) showQuickToast(toastText);
   refreshUpgradeUI();
   updateHudNumbers();
   if (state.isCoop && net.isHost()) {
     net.sendRelay({
       t: 'upg_sync',
+      key,
+      toastText,
       sun: state.sun,
       hp: state.hp,
       maxHp: state.maxHp,
@@ -979,6 +1047,7 @@ function updateHudNumbers() {
   const hpPct = Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100));
   hudHpTextEl.textContent = `${Math.ceil(state.hp)} / ${state.maxHp}`;
   hudHpFillEl.style.width = `${hpPct}%`;
+  refreshQuickUpgradeBar();
 
   if (state.isCoop) {
     hudPeerStatusEl.classList.remove('hidden');
@@ -1261,6 +1330,8 @@ net.on('relay', (p) => {
     state.maxHp = p.maxHp;
     state.upgrades = p.upgrades;
     sound.playPowerup();
+    if (p.key) pulseQuickUpgradeChip(p.key, true);
+    if (p.toastText) showQuickToast(p.toastText);
     refreshUpgradeUI();
     updateHudNumbers();
   } else if (p.t === 'banner') {
@@ -1370,6 +1441,14 @@ window.addEventListener('keydown', (e) => {
       if (state.paused) setPaused(false);
       toggleUpgradeModal();
     }
+    return;
+  }
+
+  // Direct 1 / 2 / 3 / 4 Instant Upgrades (works mid-combat without opening B menu, and also inside B menu!)
+  const quickUpgMap = { '1': 'rpm', '2': 'cooling', '3': 'damage', '4': 'repair' };
+  if (quickUpgMap[k] && state.started && !state.gameOver && !state.victory && (!state.paused || state.upgradeOpen)) {
+    e.preventDefault();
+    buyUpgrade(quickUpgMap[k]);
     return;
   }
 
@@ -1519,7 +1598,7 @@ document.getElementById('btn-mute').addEventListener('click', () => {
   sound.setMuted(!sound.muted);
   document.getElementById('btn-mute').textContent = sound.muted ? '🔇' : '🔊';
 });
-document.querySelectorAll('.upg-item').forEach((btn) => {
+document.querySelectorAll('.upg-item, .qupg-chip').forEach((btn) => {
   btn.addEventListener('click', () => buyUpgrade(btn.dataset.upg));
 });
 
@@ -2153,6 +2232,11 @@ function animate() {
   if (state.bannerTimer > 0) {
     state.bannerTimer -= dt;
     if (state.bannerTimer <= 0) centerBannerEl.classList.add('hidden');
+  }
+
+  if (state.quickToastTimer > 0) {
+    state.quickToastTimer -= dt;
+    if (state.quickToastTimer <= 0) quickToastEl.classList.add('hidden');
   }
 
   if (state.isCoop && Math.floor(elapsed * 4) !== Math.floor((elapsed - dt) * 4)) {
