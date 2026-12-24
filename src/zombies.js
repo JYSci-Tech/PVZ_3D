@@ -2,69 +2,69 @@ import * as THREE from 'three';
 
 const TYPE_CONFIG = {
   browncoat: {
-    hp: 95,
+    hp: 125,
     armorHp: 0,
     armorType: 'none',
-    speed: 2.15,
+    speed: 2.95,
     scale: 1.0,
-    damage: 7,
+    damage: 9,
     sun: 12,
     score: 100,
     crawler: false,
   },
   crawler: {
-    hp: 65,
+    hp: 90,
     armorHp: 0,
     armorType: 'none',
-    speed: 3.15,
+    speed: 4.35,
     scale: 0.9,
-    damage: 6,
+    damage: 8,
     sun: 15,
     score: 140,
     crawler: true,
   },
   conehead: {
-    hp: 95,
-    armorHp: 145,
+    hp: 125,
+    armorHp: 185,
     armorType: 'cone',
-    speed: 2.05,
+    speed: 2.8,
     scale: 1.02,
-    damage: 8,
+    damage: 11,
     sun: 22,
     score: 200,
     crawler: false,
   },
   buckethead: {
-    hp: 105,
-    armorHp: 290,
+    hp: 140,
+    armorHp: 360,
     armorType: 'bucket',
-    speed: 1.92,
+    speed: 2.65,
     scale: 1.04,
-    damage: 10,
+    damage: 14,
     sun: 35,
     score: 320,
     crawler: false,
   },
   flag: {
-    hp: 125,
+    hp: 170,
     armorHp: 0,
     armorType: 'none',
-    speed: 2.6,
+    speed: 3.55,
     scale: 1.04,
-    damage: 9,
+    damage: 12,
     sun: 30,
     score: 260,
     crawler: false,
     hasFlag: true,
   },
   gargantuar: {
-    hp: 1350,
+    hp: 1900,
     armorHp: 0,
     armorType: 'none',
-    speed: 1.28,
+    speed: 1.85,
     scale: 2.05,
-    damage: 22,
-    sun: 120,
+    damage: 28,
+    sun: 130,
     score: 1200,
     crawler: false,
     isBoss: true,
@@ -127,21 +127,21 @@ export class ZombieManager {
     };
   }
 
-  spawn(type = 'browncoat', spawnPos = null, waveScale = 1, forcedId = null, speedMult = 1.0) {
+  spawn(type = 'browncoat', spawnPos = null, waveScale = 1, forcedId = null, speedMult = 1.0, { hellMode = false, attackRateMult = 1.0 } = {}) {
     const cfg = TYPE_CONFIG[type] || TYPE_CONFIG.browncoat;
     const id = forcedId != null ? forcedId : nextZombieId++;
     const root = new THREE.Group();
 
     // Per-zombie skin & coat materials (also supports smooth alpha dissolve after death!)
     const skinMat = new THREE.MeshStandardMaterial({
-      color: cfg.isBoss ? '#6d8060' : '#859972',
+      color: cfg.isBoss ? '#6d8060' : hellMode ? '#7a8a68' : '#859972',
       roughness: 0.82,
       emissive: new THREE.Color('#000000'),
       transparent: true,
       opacity: 1,
     });
     const coatMat = new THREE.MeshStandardMaterial({
-      color: cfg.isBoss ? '#3b4a5e' : '#4d3a2b',
+      color: cfg.isBoss ? '#3b4a5e' : hellMode ? '#452b26' : '#4d3a2b',
       roughness: 0.9,
       emissive: new THREE.Color('#000000'),
       transparent: true,
@@ -155,7 +155,9 @@ export class ZombieManager {
     tieMat.transparent = true;
     const shoeMat = this.mats.shoe.clone();
     shoeMat.transparent = true;
-    const eyeMat = (cfg.isBoss ? this.mats.bossEye : this.mats.eyeWhite).clone();
+    // Hell mode zombies glow with ominous fiery-red eyes in the dark!
+    const baseEyeMat = (cfg.isBoss || hellMode) ? this.mats.bossEye : this.mats.eyeWhite;
+    const eyeMat = baseEyeMat.clone();
     eyeMat.transparent = true;
     const pupilMat = this.mats.pupil.clone();
     pupilMat.transparent = true;
@@ -343,6 +345,8 @@ export class ZombieManager {
       armorHp: cfg.armorHp * waveScale,
       armorType: cfg.armorType,
       speedMult,
+      attackRateMult,
+      hellMode,
       pos,
       netPos: pos.clone(),
       netYaw: 0,
@@ -484,10 +488,12 @@ export class ZombieManager {
       this._popDetachedPart(z.torsoGroup, z.leftArm, z.cfg.scale, impulseDir, 0.85);
     }
 
+    // Balanced stagger & knockback so high-difficulty hordes actually press forward through gunfire!
+    const hasArmor = z.armorHp > 0;
     z.hitFlash = 0.095;
-    z.stagger = Math.min(0.65, z.stagger + (z.cfg.isBoss ? 0.06 : 0.26));
+    z.stagger = Math.min(0.55, z.stagger + (z.cfg.isBoss ? 0.03 : hasArmor ? 0.11 : 0.19));
     if (impulseDir) {
-      const kb = z.cfg.isBoss ? 0.35 : (mode === 'fire' ? 2.2 : 1.55);
+      const kb = z.cfg.isBoss ? 0.18 : hasArmor ? 0.36 : (mode === 'fire' ? 1.25 : 0.72);
       z.vel.x += impulseDir.x * kb;
       z.vel.z += impulseDir.z * kb;
     }
@@ -646,6 +652,7 @@ export class ZombieManager {
         ch: z.chillTimer > 0 ? 1 : 0,
         arm: z.lostArm ? 1 : 0,
         atk: z.pos.z >= stopZ ? 1 : 0,
+        hm: z.hellMode ? 1 : 0,
       });
     }
     return arr;
@@ -661,7 +668,7 @@ export class ZombieManager {
       seen.add(item.id);
       let z = this.getById(item.id);
       if (!z) {
-        z = this.spawn(item.t, new THREE.Vector3(item.x, 0, item.z), 1, item.id, 1);
+        z = this.spawn(item.t, new THREE.Vector3(item.x, 0, item.z), 1, item.id, 1, { hellMode: Boolean(item.hm) });
         z.root.rotation.y = item.ry;
       }
       if (z.dead) continue;
@@ -1150,7 +1157,8 @@ export class ZombieManager {
         const dx = desiredX - z.pos.x;
         const dz = stopZ - z.pos.z;
         const dist = Math.max(0.01, Math.hypot(dx, dz));
-        const moveSpeed = z.cfg.speed * (z.speedMult || 1.0) * speedMult * (1 - z.stagger * 0.72);
+        const staggerResist = z.armorHp > 0 ? 0.22 : 0.42;
+        const moveSpeed = z.cfg.speed * (z.speedMult || 1.0) * speedMult * (1 - z.stagger * staggerResist);
 
         z.pos.x += (dx / dist) * moveSpeed * dt;
         z.pos.z += (dz / dist) * moveSpeed * dt;
@@ -1206,7 +1214,8 @@ export class ZombieManager {
         z.root.position.z = z.pos.z;
 
         if (z.attackCooldown <= 0) {
-          z.attackCooldown = z.cfg.isBoss ? 1.45 : 1.05;
+          const baseCd = z.cfg.isBoss ? 1.35 : 0.95;
+          z.attackCooldown = baseCd / (z.attackRateMult || 1.0);
           if (onReachWall) onReachWall(z.cfg.damage, z);
         }
       }

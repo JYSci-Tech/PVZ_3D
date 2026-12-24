@@ -133,7 +133,7 @@ export function lanMultiplayerPlugin() {
             hostName: String(msg.playerName || '1P 左炮手').slice(0, 16),
             guestName: null,
             gameMode: msg.gameMode === 'endless' ? 'endless' : 'campaign',
-            difficulty: ['easy', 'normal', 'hard'].includes(msg.difficulty) ? msg.difficulty : 'normal',
+            difficulty: ['easy', 'normal', 'hard', 'hell'].includes(msg.difficulty) ? msg.difficulty : 'normal',
             startStage: Math.max(1, Math.min(5, Number(msg.startStage) || 1)),
             started: false,
           };

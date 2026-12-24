@@ -220,6 +220,12 @@ html, body, #app {
 .diff-pill.easy { background: rgba(74, 212, 132, 0.2); color: #82ffb6; border: 1px solid rgba(74, 212, 132, 0.38); }
 .diff-pill.normal { background: rgba(255, 196, 56, 0.18); color: #ffd975; border: 1px solid rgba(255, 196, 56, 0.36); }
 .diff-pill.hard { background: rgba(255, 78, 62, 0.22); color: #ff8c80; border: 1px solid rgba(255, 86, 68, 0.45); }
+.diff-pill.hell {
+  background: linear-gradient(135deg, rgba(210, 22, 18, 0.42), rgba(255, 96, 16, 0.34));
+  color: #ffb870;
+  border: 1px solid rgba(255, 72, 36, 0.78);
+  box-shadow: 0 0 12px rgba(255, 52, 24, 0.45);
+}
 
 .role-pill.p1 { background: rgba(126, 255, 84, 0.18); color: #baff94; border: 1px solid rgba(126, 255, 84, 0.4); }
 .role-pill.p2 { background: rgba(255, 170, 56, 0.22); color: #ffd18c; border: 1px solid rgba(255, 170, 56, 0.45); }
@@ -495,6 +501,16 @@ html, body, #app {
   background: rgba(132, 232, 54, 0.2);
   border-color: rgba(154, 255, 72, 0.55);
   color: #e4ffaa;
+}
+.choice-btn.diff-hell-btn {
+  border-color: rgba(255, 78, 38, 0.34);
+  color: #ffab8a;
+}
+.choice-btn.diff-hell-btn.active {
+  background: linear-gradient(135deg, rgba(212, 26, 20, 0.36), rgba(255, 102, 18, 0.28));
+  border-color: rgba(255, 86, 42, 0.85);
+  color: #ffd89c;
+  box-shadow: 0 0 14px rgba(255, 54, 24, 0.32);
 }
 .cfg-desc {
   font-size: 11px;

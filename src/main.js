@@ -428,30 +428,41 @@ function startCurrentWave() {
   if (state.gameMode === 'campaign') {
     const stageDef = CAMPAIGN_STAGES[state.stage - 1] || CAMPAIGN_STAGES[0];
     const rawWave = stageDef.waves[state.stageWaveIdx];
-    const scaled = scaleCampaignWave(rawWave, state.difficulty, state.isCoop && net.hasPeer);
+    const isFinalSubWave = state.stageWaveIdx >= stageDef.waves.length - 1;
+    const scaled = scaleCampaignWave(rawWave, state.difficulty, state.isCoop && net.hasPeer, state.stage, isFinalSubWave);
     state.waveTitle = scaled.title;
     state.waveInterval = scaled.interval;
     state.waveQueue = scaled.zombies;
-    state.waveSpawnTimer = 0.7;
+    state.waveSpawnTimer = state.difficulty === 'hell' ? 0.35 : 0.6;
 
     sound.playZombieGroan();
     const isStageStart = state.stageWaveIdx === 0;
+    const isHell = state.difficulty === 'hell';
     showBanner(
-      isStageStart ? stageDef.name : scaled.title,
-      isStageStart ? stageDef.subtitle : (scaled.danger ? '警报！高强度尸潮突破铁艺墓园大门！' : '稳住双联火力，注意射击空投补给！'),
-      { duration: 3.4, danger: scaled.danger, broadcast: true }
+      isStageStart ? (isHell ? `🔥 地狱 · ${stageDef.name}` : stageDef.name) : scaled.title,
+      isHell
+        ? '血月炼狱开启！红眼暴走尸潮多路压境，务必全力压制！'
+        : isStageStart
+          ? stageDef.subtitle
+          : (scaled.danger ? '警报！高强度尸潮突破铁艺墓园大门！' : '稳住双联火力，注意射击空投补给！'),
+      { duration: 3.4, danger: scaled.danger || isHell, broadcast: true }
     );
   } else {
     const endlessWave = buildEndlessWave(state.wave, state.difficulty, state.isCoop && net.hasPeer);
     state.waveTitle = endlessWave.title;
     state.waveInterval = endlessWave.interval;
     state.waveQueue = endlessWave.zombies;
-    state.waveSpawnTimer = 0.7;
+    state.waveSpawnTimer = state.difficulty === 'hell' ? 0.35 : 0.6;
 
     sound.playZombieGroan();
+    const isHell = state.difficulty === 'hell';
     showBanner(
-      endlessWave.danger ? `⚠ ${endlessWave.title} · 巨人来袭！` : endlessWave.title,
-      state.wave === 1 ? '无限升级尸潮！左键扫射 · 按 B 强化火力 · ESC 暂停' : '尸潮继续增强，合理分配阳光升级！',
+      endlessWave.danger ? `⚠ ${endlessWave.title}${isHell ? ' · 血月炼狱！' : ' · 巨人来袭！'}` : endlessWave.title,
+      isHell
+        ? '地狱无尽模式！双刷/三刷红眼狂潮 + 提前巨人 Boss！'
+        : state.wave === 1
+          ? '无限升级尸潮！左键扫射 · 按 B 强化火力 · ESC 暂停'
+          : '尸潮继续增强，合理分配阳光升级！',
       { duration: 3.2, danger: endlessWave.danger, broadcast: true }
     );
   }
@@ -807,10 +818,19 @@ function startGame({ gameMode = lobby.gameMode, difficulty = lobby.difficulty, s
 
   if (isAuthority()) {
     startCurrentWave();
-    // Spawn 2 initial zombies cleanly in front of the cemetery gate so action starts immediately!
-    const initHpScale = diff.hpMult * (1 + (state.stage - 1) * 0.14);
-    zombies.spawn('browncoat', new THREE.Vector3(-1.8, 0, -30.0), initHpScale, null, diff.speedMult);
-    zombies.spawn('crawler', new THREE.Vector3(2.0, 0, -32.0), initHpScale, null, diff.speedMult);
+    // Spawn opening squad cleanly in front of the cemetery gate scaled by difficulty!
+    const initHpScale = diff.hpMult * (1 + (state.stage - 1) * 0.16);
+    const spawnOpts = { hellMode: state.difficulty === 'hell', attackRateMult: diff.attackRateMult };
+    zombies.spawn('browncoat', new THREE.Vector3(-1.8, 0, -30.0), initHpScale, null, diff.speedMult, spawnOpts);
+    zombies.spawn('crawler', new THREE.Vector3(2.0, 0, -31.5), initHpScale, null, diff.speedMult, spawnOpts);
+    if (state.difficulty === 'hard' || state.difficulty === 'hell') {
+      zombies.spawn('conehead', new THREE.Vector3(0.1, 0, -32.2), initHpScale, null, diff.speedMult, spawnOpts);
+      zombies.spawn('crawler', new THREE.Vector3(-3.0, 0, -32.5), initHpScale, null, diff.speedMult, spawnOpts);
+    }
+    if (state.difficulty === 'hell') {
+      zombies.spawn('buckethead', new THREE.Vector3(3.1, 0, -33.2), initHpScale, null, diff.speedMult, spawnOpts);
+      zombies.spawn('flag', new THREE.Vector3(-0.6, 0, -34.0), initHpScale, null, diff.speedMult, spawnOpts);
+    }
   } else {
     state.waveTitle = gameMode === 'campaign' ? `第 ${state.stage} 关 · 联机同步中` : '无尽模式 · 第 1 波';
     showBanner('🟢 已接入 2P 右侧机枪射手！', '与 1P 左侧机枪射手协同防守夜战防线！', { duration: 3.0 });
@@ -1830,12 +1850,24 @@ function animate() {
     if (state.waveQueue.length > 0) {
       state.waveSpawnTimer -= dt;
       if (state.waveSpawnTimer <= 0) {
-        const nextType = state.waveQueue.shift();
         const progressScale = state.gameMode === 'campaign'
-          ? 1 + (state.stage - 1) * 0.16 + state.stageWaveIdx * 0.06
-          : 1 + (state.wave - 1) * 0.15;
-        zombies.spawn(nextType, null, progressScale * diff.hpMult, null, diff.speedMult);
-        state.waveSpawnTimer = state.waveInterval * (0.68 + Math.random() * 0.64);
+          ? 1 + (state.stage - 1) * 0.18 + state.stageWaveIdx * 0.08
+          : 1 + (state.wave - 1) * 0.18;
+        const spawnOpts = { hellMode: state.difficulty === 'hell', attackRateMult: diff.attackRateMult };
+
+        // Multi-spawn burst squads on higher difficulties (up to 3 simultaneous zombies in Hell mode!)
+        let batchCount = 1;
+        if (Math.random() < (diff.burstChance || 0)) {
+          batchCount = state.difficulty === 'hell' && Math.random() < 0.45 ? 3 : 2;
+        }
+        batchCount = Math.min(batchCount, state.waveQueue.length);
+
+        for (let b = 0; b < batchCount; b++) {
+          const nextType = state.waveQueue.shift();
+          zombies.spawn(nextType, null, progressScale * diff.hpMult, null, diff.speedMult, spawnOpts);
+        }
+
+        state.waveSpawnTimer = state.waveInterval * (0.62 + Math.random() * 0.56);
         updateHudNumbers();
       }
     } else if (zombies.getLivingCount() === 0) {
