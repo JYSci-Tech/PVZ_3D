@@ -131,11 +131,10 @@ export class SoundEngine {
    * Iconic MG42 × Gatling Pea shot!
    * Layered hollow organic pneumatic pop + tight mechanical bolt snap + mode timbre.
    */
-  playPeaShot(mode = 'normal', rpmRatio = 0.5, panSide = 0) {
+  playPeaShot(mode = 'normal', rpmRatio = 0.5, panSide = 0, powerRatio = 0) {
     if (!this.initialized || this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
 
-    // Subtle stereo separation between left (-0.28) and right (+0.28) Gatling Pea!
     let dest = this.compressor;
     if (this.ctx.createStereoPanner) {
       const panner = this.ctx.createStereoPanner();
@@ -144,48 +143,50 @@ export class SoundEngine {
       dest = panner;
     }
 
-    // 1. Punchy organic pea "THWUMP" (pitched sine/triangle drop)
+    // 1. Punchy organic pea "THWUMP" — deepens & hits harder as Damage Level rises!
     const osc = this.ctx.createOscillator();
     const oscGain = this.ctx.createGain();
-    osc.type = mode === 'fire' ? 'sawtooth' : mode === 'ice' ? 'triangle' : 'triangle';
+    osc.type = mode === 'fire' || mode === 'frostfire' ? 'sawtooth' : 'triangle';
 
     const jitter = (Math.random() - 0.5) * 26;
-    const baseFreq = mode === 'overdrive'
+    const rawFreq = mode === 'overdrive'
       ? 250 + rpmRatio * 90 + jitter
       : mode === 'fire'
         ? 195 + jitter
         : mode === 'ice'
           ? 340 + jitter
           : 225 + rpmRatio * 55 + jitter;
+    // Higher damage level shifts core body lower & heavier like a heavy autocannon
+    const baseFreq = rawFreq * (1 - powerRatio * 0.24);
 
-    osc.frequency.setValueAtTime(baseFreq * 1.45, now);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(58, baseFreq * 0.34), now + 0.044);
+    osc.frequency.setValueAtTime(baseFreq * 1.48, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(44, baseFreq * 0.30), now + 0.048 + powerRatio * 0.018);
 
-    oscGain.gain.setValueAtTime(0.24, now);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
+    oscGain.gain.setValueAtTime(0.24 + powerRatio * 0.12, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.052 + powerRatio * 0.02);
 
     osc.connect(oscGain);
     oscGain.connect(dest);
     osc.start(now);
-    osc.stop(now + 0.052);
+    osc.stop(now + 0.075);
 
-    // 2. Crisp MG42 mechanical bolt transient & air crack (filtered short noise burst)
+    // 2. Crisp MG42 mechanical bolt transient & air crack
     const noise = this.ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = mode === 'fire' ? 1150 : mode === 'ice' ? 3200 : 1650 + rpmRatio * 750;
-    filter.Q.value = mode === 'fire' ? 0.9 : 1.6;
+    filter.frequency.value = mode === 'fire' ? 1150 : mode === 'ice' ? 3200 : 1650 + rpmRatio * 750 - powerRatio * 280;
+    filter.Q.value = mode === 'fire' ? 0.9 : 1.5;
 
     const nGain = this.ctx.createGain();
-    nGain.gain.setValueAtTime(mode === 'fire' ? 0.26 : 0.19, now);
-    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.036);
+    nGain.gain.setValueAtTime((mode === 'fire' ? 0.26 : 0.19) + powerRatio * 0.07, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.038 + powerRatio * 0.012);
 
     noise.connect(filter);
     filter.connect(nGain);
     nGain.connect(dest);
-    noise.start(now, Math.random() * 1.4, 0.04);
+    noise.start(now, Math.random() * 1.4, 0.055);
   }
 
   /**
@@ -376,6 +377,61 @@ export class SoundEngine {
     gain.connect(this.compressor);
     osc.start(now);
     osc.stop(now + 1.05);
+  }
+
+  /**
+   * Global 5s Ice-Shroom Absolute-Zero Freeze Ultimate Sound!
+   * Shimmering crystalline bell cascade + frosty blizzard wind sweep + deep ice-lock crack!
+   */
+  playFreezeUltimate() {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Deep ice-lock impact thump
+    const sub = this.ctx.createOscillator();
+    const sGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(175, now);
+    sub.frequency.exponentialRampToValueAtTime(42, now + 0.55);
+    sGain.gain.setValueAtTime(0.45, now);
+    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+    sub.connect(sGain);
+    sGain.connect(this.compressor);
+    sub.start(now);
+    sub.stop(now + 0.65);
+
+    // 2. Crystalline frost chimes cascading upward
+    const freqs = [880, 1174.66, 1567.98, 2093.0, 2637.02];
+    freqs.forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      const t = now + idx * 0.045;
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.03, t + 0.65);
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.72);
+      osc.connect(g);
+      g.connect(this.compressor);
+      osc.start(t);
+      osc.stop(t + 0.76);
+    });
+
+    // 3. Sweeping arctic blizzard wind rush
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(4200, now);
+    bp.frequency.exponentialRampToValueAtTime(750, now + 1.35);
+    bp.Q.value = 1.6;
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.36, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
+    noise.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(this.compressor);
+    noise.start(now, 0, 1.45);
   }
 
   /**

@@ -55,6 +55,20 @@ html, body, #app {
 #overdrive-glow.frostfire { box-shadow: inset 0 0 110px rgba(255, 92, 226, 0.36); }
 #overdrive-glow.active { opacity: 1; }
 
+#freeze-glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(120, 238, 255, 0) 42%, rgba(72, 214, 255, 0.42) 100%);
+  box-shadow: inset 0 0 120px rgba(132, 245, 255, 0.52);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  z-index: 7;
+}
+#freeze-glow.active {
+  opacity: 1;
+}
+
 /* =====================================================================
    SIGNATURE VIDEO-FAITHFUL DYNAMIC RETICLE & DIAGONAL X HITMARKER
    ===================================================================== */
@@ -450,6 +464,18 @@ html, body, #app {
   color: #d6e1f2;
 }
 .skill-chip.ready { border-color: rgba(154, 245, 76, 0.35); }
+.skill-chip.ult-chip.ready {
+  border-color: rgba(102, 232, 255, 0.65);
+  background: rgba(56, 198, 255, 0.18);
+  color: #dffaff;
+  box-shadow: 0 0 12px rgba(72, 220, 255, 0.28);
+}
+.skill-chip.ult-chip.ready .scd { color: #7ef2ff; }
+.skill-chip.ult-chip.active-ult {
+  border-color: #a6f7ff;
+  background: rgba(82, 226, 255, 0.36);
+  color: #ffffff;
+}
 .skill-chip.cooldown { opacity: 0.55; }
 .kcap {
   display: inline-block;

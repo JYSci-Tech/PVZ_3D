@@ -163,7 +163,7 @@ export class VFXManager {
     this.bombs = [];
   }
 
-  spawnPea(origin, direction, { mode = 'normal', damage = 20, speed = 64, pierce = 0, fireStacks = 0, iceStacks = 0, owner = 'local', visualOnly = false } = {}) {
+  spawnPea(origin, direction, { mode = 'normal', damage = 20, speed = 64, pierce = 0, fireStacks = 0, iceStacks = 0, caliberScale = 1.0, owner = 'local', visualOnly = false } = {}) {
     const p = this.peas.find((x) => !x.active);
     if (!p) return null;
 
@@ -185,13 +185,13 @@ export class VFXManager {
 
     p.core.material = this.peaMaterials[mode] || this.peaMaterials.normal;
     const isBig = mode === 'fire' || mode === 'frostfire';
-    p.core.scale.set(
-      isBig ? 1.22 : 1.0,
-      isBig ? 1.22 : 1.0,
-      mode === 'overdrive' || mode === 'frostfire' ? 4.3 : 3.2
-    );
+    // Visually scale up pea caliber & halo as Damage Level upgrades (Lv.1 -> Lv.10 feels visibly mighty!)
+    const cal = Math.max(1.0, Math.min(1.85, caliberScale));
+    const widthScale = (isBig ? 1.22 : 1.0) * cal;
+    const lenScale = (mode === 'overdrive' || mode === 'frostfire' ? 4.3 : 3.2) * (0.9 + cal * 0.25);
+    p.core.scale.set(widthScale, widthScale, lenScale);
     p.haloMat.color.copy(this.peaGlowColors[mode] || this.peaGlowColors.normal);
-    p.halo.scale.setScalar(isBig ? 0.58 : mode === 'overdrive' ? 0.46 : 0.36);
+    p.halo.scale.setScalar((isBig ? 0.58 : mode === 'overdrive' ? 0.46 : 0.36) * cal);
 
     p.group.position.copy(origin);
     p.group.quaternion.setFromUnitVectors(FWD, direction.clone().normalize());
@@ -369,6 +369,71 @@ export class VFXManager {
       s.tintColor.set('#ffffff');
       s.tintFade = 0;
       s.sprite.visible = true;
+    }
+  }
+
+  /**
+   * Dramatic Global 5-Second Absolute-Zero Freeze Ultimate VFX!
+   * Sweeps an expanding arctic shockwave across the whole battlefield + crystalline snow mist & light flash!
+   */
+  spawnGlobalFreeze() {
+    this.explosionLight.position.set(0, 5.5, -16);
+    this.explosionLight.color.set('#58e8ff');
+    this.explosionLight.intensity = 34;
+    this.explosionLightLife = 0.72;
+
+    // Twin expanding ground frost shockwaves sweeping the entire yard & road!
+    [0.0, 0.14].forEach((offset, idx) => {
+      const ringGeo = new THREE.RingGeometry(0.6, 1.45, 48);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: idx === 0 ? '#8ef6ff' : '#d6fcff',
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.set(0, 0.18 + offset, -6.5);
+      this.scene.add(ring);
+      this.shockwaves.push({
+        mesh: ring,
+        mat: ringMat,
+        age: 0,
+        maxAge: idx === 0 ? 0.75 : 0.95,
+        maxScale: idx === 0 ? 32 : 42,
+      });
+    });
+
+    // Billowing arctic frost mist drifting over the yard & street
+    for (let i = 0; i < 24; i++) {
+      const s = this.smokes.find((x) => !x.active);
+      if (!s) break;
+      s.active = true;
+      s.age = 0;
+      s.maxAge = 1.6 + Math.random() * 1.1;
+      s.startScale = 1.2;
+      s.endScale = 4.8 + Math.random() * 2.4;
+      s.peakOpacity = 0.32;
+      s.rotSpeed = (Math.random() - 0.5) * 1.6;
+      s.sprite.position.set((Math.random() - 0.5) * 20, 0.8 + Math.random() * 2.4, -6 - Math.random() * 26);
+      s.vel.set((Math.random() - 0.5) * 2.2, 0.6 + Math.random() * 1.1, (Math.random() - 0.5) * 1.8);
+      s.baseColor.set('#9eeeff');
+      s.tintColor.set('#e8fcff');
+      s.tintFade = 0.85;
+      s.sprite.visible = true;
+    }
+
+    // Glittering cyan ice shards bursting across the street!
+    for (let k = 0; k < 4; k++) {
+      const origin = new THREE.Vector3((k - 1.5) * 5.2, 1.2, -14 - (k % 2) * 8);
+      this.spawnSparks(origin, UP, {
+        count: 14,
+        color: '#9cf6ff',
+        speed: 12,
+        gravity: 8,
+      });
     }
   }
 

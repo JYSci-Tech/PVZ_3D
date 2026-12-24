@@ -31,6 +31,7 @@ const reticleHeatFill = document.getElementById('reticle-heat-fill');
 const overheatBadge = document.getElementById('overheat-badge');
 const damageFlashEl = document.getElementById('damage-flash');
 const overdriveGlowEl = document.getElementById('overdrive-glow');
+const freezeGlowEl = document.getElementById('freeze-glow');
 
 const modePillEl = document.getElementById('mode-pill');
 const diffPillEl = document.getElementById('diff-pill');
@@ -55,6 +56,8 @@ const skillCherryEl = document.getElementById('skill-cherry');
 const cdCherryEl = document.getElementById('cd-cherry');
 const skillJalapenoEl = document.getElementById('skill-jalapeno');
 const cdJalapenoEl = document.getElementById('cd-jalapeno');
+const skillFreezeEl = document.getElementById('skill-freeze');
+const cdFreezeEl = document.getElementById('cd-freeze');
 const quickToastEl = document.getElementById('quick-toast');
 
 const centerBannerEl = document.getElementById('center-banner');
@@ -202,9 +205,11 @@ const state = {
     overdrive: { stacks: 0, timer: 0 },
   },
 
-  // Local Tactical Skills
+  // Local Tactical Skills & Global Freeze Ultimate
   cherryCd: 0,
   jalapenoCd: 0,
+  freezeCd: 0,
+  globalFreezeTimer: 0,
 
   // Campaign / Endless Progression
   stage: 1,          // 1..5 for Campaign
@@ -257,7 +262,8 @@ const UPGRADE_COSTS = {
 // Lv.1 -> Lv.10 Progression Curves!
 const SOLO_RPM_TIERS = [1380, 1580, 1780, 1980, 2200, 2440, 2700, 2980, 3280, 3600];
 const COOP_SINGLE_RPM_TIERS = [1080, 1240, 1400, 1580, 1760, 1960, 2180, 2400, 2650, 2920];
-const DAMAGE_TIERS = [22, 27, 33, 40, 48, 58, 70, 84, 100, 120];
+// Steep, super-noticeable Pea Damage scaling: Lv.1 (24) -> Lv.2 (+50%!) -> Lv.5 (98, 4.1x) -> Lv.10 (365, 15.2x)!
+const DAMAGE_TIERS = [24, 36, 52, 72, 98, 130, 170, 220, 285, 365];
 
 function getDiffCfg() {
   return DIFFICULTIES[state.difficulty] || DIFFICULTIES.normal;
@@ -270,10 +276,20 @@ function getLocalTurretSide() {
 
 function getPierceCount() {
   const lv = state.upgrades.damage;
-  if (lv >= 10) return 3;
-  if (lv >= 8) return 2;
-  if (lv >= 5) return 1;
+  if (lv >= 9) return 4;
+  if (lv >= 7) return 3;
+  if (lv >= 5) return 2;
+  if (lv >= 3) return 1;
   return 0;
+}
+
+function getCaliberScale() {
+  // Visibly enlarges pea caliber & luminous trail from Lv.1 (1.0x) to Lv.10 (1.76x)!
+  return 1.0 + (state.upgrades.damage - 1) * 0.085;
+}
+
+function getDamagePowerRatio() {
+  return Math.max(0, Math.min(1, (state.upgrades.damage - 1) / (MAX_UPGRADE_LEVEL - 1)));
 }
 
 function getBaseRpm() {
@@ -721,6 +737,29 @@ function triggerJalapenoLine() {
   executeJalapenoAt(targetZ, { fromNetwork: false });
 }
 
+function executeFreezeUltimate({ fromNetwork = false } = {}) {
+  sound.playFreezeUltimate();
+  vfx.spawnGlobalFreeze();
+  zombies.freezeAll(5.0);
+  state.globalFreezeTimer = 5.0;
+  state.shakeAmount = Math.min(0.9, state.shakeAmount + 0.45);
+  showBanner(
+    '❄️ 绝对零度 · 全图冰冻 5 秒！',
+    '全场僵尸已被冰封（冰冻期间额外承受 +40% 碎冰易伤！）',
+    { duration: 3.2 }
+  );
+
+  if (!fromNetwork && state.isCoop) {
+    net.sendRelay({ t: 'freeze_ult' });
+  }
+}
+
+function triggerFreezeUltimate() {
+  if (!state.started || state.gameOver || state.victory || state.paused || state.freezeCd > 0) return;
+  state.freezeCd = 28;
+  executeFreezeUltimate({ fromNetwork: false });
+}
+
 function registerKill(zombie, wasHeadshot = false) {
   const diff = getDiffCfg();
   state.kills++;
@@ -766,10 +805,11 @@ function refreshUpgradeUI() {
   if (descDmg) {
     const curDmg = DAMAGE_TIERS[state.upgrades.damage - 1];
     const nextDmg = state.upgrades.damage < MAX_UPGRADE_LEVEL ? DAMAGE_TIERS[state.upgrades.damage] : null;
+    const mult = (curDmg / DAMAGE_TIERS[0]).toFixed(1);
     const pierce = getPierceCount();
     descDmg.textContent = nextDmg
-      ? `当前单发 ${curDmg} 伤 / 穿透 ${pierce} → 升级 ${nextDmg} 伤（Lv.5/8/10 增穿透）`
-      : `满级重炮：单发 ${curDmg} 伤 + 3 重穿透（可与烈焰/寒冰叠加！）`;
+      ? `当前单发 ${curDmg} 伤 (${mult}×) / 穿透 ${pierce} → 升级 ${nextDmg} 伤（口径变大 + Lv.3/5/7/9 增穿透）`
+      : `满级重炮：单发 ${curDmg} 伤 (${mult}×) + 4 重穿透 + 巨型重弹！`;
   }
 
   const repairBtn = document.querySelector('.upg-item[data-upg="repair"]');
@@ -861,7 +901,10 @@ function buyUpgrade(key, { fromNetwork = false } = {}) {
     sound.playPowerup();
     if (key === 'rpm') toastText = `⚡ 射速升至 Lv.${lv + 1}/10（${getBaseRpm()} RPM）`;
     else if (key === 'cooling') toastText = `💨 散热升至 Lv.${lv + 1}/10（冷却 ${getCoolRateMult().toFixed(2)}×）`;
-    else if (key === 'damage') toastText = `🟢 穿甲升至 Lv.${lv + 1}/10（单发 ${DAMAGE_TIERS[lv]} 伤 · 穿透 ${getPierceCount()}）`;
+    else if (key === 'damage') {
+      const d = DAMAGE_TIERS[lv];
+      toastText = `🟢 穿甲升至 Lv.${lv + 1}/10（单发 ${d} 伤 · ${(d / DAMAGE_TIERS[0]).toFixed(1)}× 威力 · 穿透 ${getPierceCount()}）`;
+    }
   }
 
   pulseQuickUpgradeChip(key, true);
@@ -926,6 +969,9 @@ function startGame({ gameMode = lobby.gameMode, difficulty = lobby.difficulty, s
   };
   state.cherryCd = 0;
   state.jalapenoCd = 0;
+  state.freezeCd = 0;
+  state.globalFreezeTimer = 0;
+  freezeGlowEl.classList.remove('active');
   state.supplySpawnTimer = 14;
   state.upgrades = { rpm: 1, cooling: 1, damage: 1 };
 
@@ -1248,11 +1294,12 @@ net.on('relay', (p) => {
       pierce: getPierceCount(),
       fireStacks: state.buffs.fire.timer > 0 ? state.buffs.fire.stacks : 0,
       iceStacks: state.buffs.ice.timer > 0 ? state.buffs.ice.stacks : 0,
+      caliberScale: getCaliberScale(),
       owner: 'remote',
       // Host validates actual damage for remote (2P) peas; Guest renders Host's peas visually!
       visualOnly: !isAuthority(),
     });
-    sound.playPeaShot(p.mode, p.rpmRatio || 0.5, remoteSide);
+    sound.playPeaShot(p.mode, p.rpmRatio || 0.5, remoteSide, getDamagePowerRatio());
     return;
   }
 
@@ -1320,6 +1367,8 @@ net.on('relay', (p) => {
     executeCherryBombAt(new THREE.Vector3(p.x, p.y, p.z), { fromNetwork: true });
   } else if (p.t === 'jalapeno') {
     executeJalapenoAt(p.z, { fromNetwork: true });
+  } else if (p.t === 'freeze_ult') {
+    executeFreezeUltimate({ fromNetwork: true });
   } else if (p.t === 'supply_buff') {
     applySupplyBuffLocal(p.info, { broadcast: false });
   } else if (p.t === 'buy_upg' && isAuthority()) {
@@ -1461,6 +1510,8 @@ window.addEventListener('keydown', (e) => {
     }
   } else if (k === 'e') {
     triggerJalapenoLine();
+  } else if (k === 'f') {
+    triggerFreezeUltimate();
   } else if (k === 'r') {
     state.manualVenting = true;
   } else if (k === 'h') {
@@ -1917,6 +1968,7 @@ function animate() {
         pierce: getPierceCount(),
         fireStacks: activeFireStacks,
         iceStacks: activeIceStacks,
+        caliberScale: getCaliberScale(),
         owner: 'local',
         visualOnly: !isAuthority(),
       });
@@ -1936,7 +1988,7 @@ function animate() {
         });
       }
 
-      sound.playPeaShot(mode, rpmRatio, fired.side);
+      sound.playPeaShot(mode, rpmRatio, fired.side, getDamagePowerRatio());
       state.shakeAmount = Math.min(0.42, state.shakeAmount + 0.075 + rpmRatio * 0.045);
     }
 
@@ -2083,6 +2135,11 @@ function animate() {
   });
   if (state.cherryCd > 0) state.cherryCd = Math.max(0, state.cherryCd - dt);
   if (state.jalapenoCd > 0) state.jalapenoCd = Math.max(0, state.jalapenoCd - dt);
+  if (state.freezeCd > 0) state.freezeCd = Math.max(0, state.freezeCd - dt);
+  if (state.globalFreezeTimer > 0) {
+    state.globalFreezeTimer = Math.max(0, state.globalFreezeTimer - dt);
+  }
+  freezeGlowEl.classList.toggle('active', state.globalFreezeTimer > 0);
   if (state.comboTimer > 0) {
     state.comboTimer -= dt;
     if (state.comboTimer <= 0) {
@@ -2221,6 +2278,15 @@ function animate() {
   const jalReady = state.jalapenoCd <= 0;
   skillJalapenoEl.className = `skill-chip ${jalReady ? 'ready' : 'cooldown'}`;
   cdJalapenoEl.textContent = jalReady ? '就绪' : `${Math.ceil(state.jalapenoCd)}s`;
+
+  const freezeActive = state.globalFreezeTimer > 0;
+  const freezeReady = state.freezeCd <= 0;
+  skillFreezeEl.className = `skill-chip ult-chip ${freezeActive ? 'active-ult' : freezeReady ? 'ready' : 'cooldown'}`;
+  cdFreezeEl.textContent = freezeActive
+    ? `冻结 ${state.globalFreezeTimer.toFixed(1)}s`
+    : freezeReady
+      ? '就绪'
+      : `${Math.ceil(state.freezeCd)}s`;
 
   if (state.damageFlashTimer > 0) {
     state.damageFlashTimer = Math.max(0, state.damageFlashTimer - dt);

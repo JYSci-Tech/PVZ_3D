@@ -124,6 +124,15 @@ export class ZombieManager {
       flagPole: new THREE.MeshStandardMaterial({ color: '#5c4632', roughness: 0.9 }),
       flagCloth: new THREE.MeshStandardMaterial({ color: '#b82424', roughness: 0.8, side: THREE.DoubleSide }),
       club: new THREE.MeshStandardMaterial({ color: '#59636e', roughness: 0.55, metalness: 0.45 }),
+      iceBlock: new THREE.MeshStandardMaterial({
+        color: '#88f2ff',
+        emissive: new THREE.Color('#28b8e6'),
+        emissiveIntensity: 0.55,
+        roughness: 0.14,
+        metalness: 0.15,
+        transparent: true,
+        opacity: 0.46,
+      }),
     };
   }
 
@@ -166,6 +175,12 @@ export class ZombieManager {
 
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
+
+    // Translucent 3D Ice Encasement Block (revealed during the 5s Global Freeze Ultimate!)
+    const iceCage = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.95, 0.82), this.mats.iceBlock);
+    iceCage.position.set(0, 0.98, 0.04);
+    iceCage.visible = false;
+    root.add(iceCage);
 
     // Legs
     const leftLeg = new THREE.Group();
@@ -330,6 +345,7 @@ export class ZombieManager {
       cfg,
       root,
       bodyPivot,
+      iceCage,
       torsoGroup,
       headGroup,
       leftArm,
@@ -360,6 +376,7 @@ export class ZombieManager {
       stagger: 0,
       chillTimer: 0,
       chillSlow: 0.45,
+      freezeTimer: 0,
       attackCooldown: 0,
       lostArm: false,
       lostHead: false,
@@ -458,7 +475,9 @@ export class ZombieManager {
     if (z.dead) return { killed: false, armorHit: 'none', headPopPoint: null };
 
     let armorHit = 'none';
-    let dmg = amount * (headshot ? 1.9 : 1.0);
+    // Frozen zombies take +40% brittle shatter damage!
+    const freezeBonus = z.freezeTimer > 0 ? 1.4 : 1.0;
+    let dmg = amount * (headshot ? 1.9 : 1.0) * freezeBonus;
 
     // Stacked Frost Peas apply deeper chill slow & longer duration (even simultaneously with Fire Peas!)
     const effectiveIce = iceStacks > 0 ? iceStacks : (mode === 'ice' ? 1 : 0);
@@ -579,8 +598,26 @@ export class ZombieManager {
    * - Headshot or lucky Gatling shred pops the head cleanly off while the body staggers & crumples flat!
    * - Explosions & heavy fire blasts launch the zombie in a flailing arc that slams flat and skids!
    */
+  /**
+   * Freezes EVERY living zombie on the entire map solid for `duration` seconds (5s Ultimate!)
+   */
+  freezeAll(duration = 5.0) {
+    let count = 0;
+    for (let i = 0; i < this.zombies.length; i++) {
+      const z = this.zombies[i];
+      if (z.dead) continue;
+      z.freezeTimer = Math.max(z.freezeTimer, duration);
+      z.chillTimer = Math.max(z.chillTimer, duration + 2.5);
+      z.iceCage.visible = true;
+      count++;
+    }
+    return count;
+  }
+
   _killZombie(z, { headshot = false, impulseDir = null, mode = 'normal', explosive = false } = {}) {
     z.dead = true;
+    z.freezeTimer = 0;
+    if (z.iceCage) z.iceCage.visible = false;
     z.deathAge = 0;
     z.deathBounceDone = false;
     z.deathDustFired = false;
@@ -656,6 +693,7 @@ export class ZombieManager {
         ahp: Math.round(z.armorHp),
         at: z.armorType,
         ch: z.chillTimer > 0 ? 1 : 0,
+        fr: z.freezeTimer > 0 ? 1 : 0,
         arm: z.lostArm ? 1 : 0,
         atk: z.pos.z >= stopZ ? 1 : 0,
         hm: z.hellMode ? 1 : 0,
@@ -682,6 +720,8 @@ export class ZombieManager {
       z.netYaw = item.ry;
       z.netAttacking = Boolean(item.atk);
       z.chillTimer = item.ch ? 1.5 : 0;
+      z.freezeTimer = item.fr ? 1.5 : 0;
+      if (z.iceCage) z.iceCage.visible = Boolean(item.fr);
 
       // Sync armor pop on guest if host already stripped armor
       if (item.ahp <= 0 && z.armorMesh) {
@@ -762,14 +802,18 @@ export class ZombieManager {
       z.root.position.z = z.pos.z;
       z.root.rotation.y = THREE.MathUtils.lerp(z.root.rotation.y, z.netYaw, lerpAlpha);
 
+      const frozen = z.freezeTimer > 0;
       const chilled = z.chillTimer > 0;
-      const speedMult = chilled ? 0.42 : 1.0;
+      const speedMult = frozen ? 0 : chilled ? 0.42 : 1.0;
 
       if (z.hitFlash > 0) {
         z.hitFlash = Math.max(0, z.hitFlash - dt);
         const f = z.hitFlash / 0.095;
         z.skinMat.emissive.setRGB(f * 0.28, f * 0.36, f * 0.16);
         z.coatMat.emissive.setRGB(f * 0.22, f * 0.26, f * 0.12);
+      } else if (frozen) {
+        z.skinMat.emissive.setRGB(0.18, 0.62, 0.85);
+        z.coatMat.emissive.setRGB(0.12, 0.46, 0.72);
       } else if (chilled) {
         z.skinMat.emissive.setRGB(0.08, 0.35, 0.52);
         z.coatMat.emissive.setRGB(0.05, 0.24, 0.38);
@@ -778,6 +822,8 @@ export class ZombieManager {
         z.coatMat.emissive.setRGB(0, 0, 0);
       }
       z.stagger = Math.max(0, z.stagger - dt * 2.8);
+
+      if (frozen) continue;
 
       if (!z.netAttacking) {
         z.walkPhase += dt * z.cfg.speed * (z.cfg.crawler ? 4.4 : 2.9) * speedMult;
@@ -1120,19 +1166,30 @@ export class ZombieManager {
         z.root.position.y = z.pos.y;
       }
 
+      const frozen = z.freezeTimer > 0;
+      if (frozen) {
+        z.freezeTimer = Math.max(0, z.freezeTimer - dt);
+        if (z.iceCage) z.iceCage.visible = z.freezeTimer > 0;
+      } else if (z.iceCage && z.iceCage.visible) {
+        z.iceCage.visible = false;
+      }
+
       const chilled = z.chillTimer > 0;
       if (chilled) {
         z.chillTimer = Math.max(0, z.chillTimer - dt);
       } else {
         z.chillSlow = 0.46;
       }
-      const speedMult = chilled ? (z.chillSlow || 0.44) : 1.0;
+      const speedMult = frozen ? 0 : chilled ? (z.chillSlow || 0.44) : 1.0;
 
       if (z.hitFlash > 0) {
         z.hitFlash = Math.max(0, z.hitFlash - dt);
         const f = z.hitFlash / 0.095;
         z.skinMat.emissive.setRGB(f * 0.28, f * 0.36, f * 0.16);
         z.coatMat.emissive.setRGB(f * 0.22, f * 0.26, f * 0.12);
+      } else if (frozen) {
+        z.skinMat.emissive.setRGB(0.18, 0.62, 0.85);
+        z.coatMat.emissive.setRGB(0.12, 0.46, 0.72);
       } else if (chilled) {
         z.skinMat.emissive.setRGB(0.08, 0.35, 0.52);
         z.coatMat.emissive.setRGB(0.05, 0.24, 0.38);
@@ -1142,6 +1199,13 @@ export class ZombieManager {
       }
 
       z.stagger = Math.max(0, z.stagger - dt * 2.8);
+
+      // Frozen solid! Completely immobilized & cannot attack the barricade for the full 5s!
+      if (frozen) {
+        z.root.position.x = z.pos.x;
+        z.root.position.z = z.pos.z;
+        continue;
+      }
 
       // Stop right at the visible front yard barricade (z = -3.75) so NO zombie EVER hides under the window sill!
       const stopZ = z.cfg.isBoss ? -4.2 : -3.75;
