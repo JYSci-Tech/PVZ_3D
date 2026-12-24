@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PVZ 3D · 双联机枪射手防线 (局域网联机版)</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Atmospheric vignette & edge status tints -->
+    <div id="vignette"></div>
+    <div id="damage-flash"></div>
+    <div id="overdrive-glow"></div>
+
+    <!-- SIGNATURE VIDEO-FAITHFUL CENTER CROSSHAIR & HITMARKER -->
+    <div id="reticle" class="idle">
+      <div class="reticle-dot"></div>
+      <div class="reticle-brackets">
+        <span class="br tl"></span>
+        <span class="br tr"></span>
+        <span class="br bl"></span>
+        <span class="br br-c"></span>
+      </div>
+      <div id="hitmarker" class="hitmarker">
+        <span class="hm hm1"></span>
+        <span class="hm hm2"></span>
+        <span class="hm hm3"></span>
+        <span class="hm hm4"></span>
+      </div>
+      <div id="reticle-heat-wrap" class="hidden">
+        <div id="reticle-heat-fill"></div>
+      </div>
+      <div id="overheat-badge" class="hidden">过热散热中 · OVERHEAT</div>
+    </div>
+
+    <!-- CINEMATIC MINIMAL HUD (Toggleable with H key) -->
+    <div id="hud">
+      <!-- Top Left: Mode, Difficulty, Role, Wave & Score -->
+      <div class="hud-panel top-left">
+        <div class="wave-row">
+          <span class="tag-pill" id="mode-pill">闯关模式</span>
+          <span class="diff-pill normal" id="diff-pill">普通</span>
+          <span class="role-pill hidden" id="role-pill">1P 左炮位</span>
+        </div>
+        <div class="wave-row">
+          <span class="wave-title" id="hud-wave-title">第 1 关 · 波次 1/2</span>
+          <span class="wave-sub" id="hud-remaining">剩余 10</span>
+        </div>
+        <div class="stats-row">
+          <span>击杀 <strong id="hud-kills">0</strong></span>
+          <span class="sep">·</span>
+          <span>得分 <strong id="hud-score">0</strong></span>
+          <span class="sep">·</span>
+          <span id="hud-combo" class="combo-text"></span>
+          <span id="hud-peer-status" class="peer-inline hidden"></span>
+        </div>
+      </div>
+
+      <!-- Top Right: Sun, Buff & Quick Controls -->
+      <div class="hud-panel top-right">
+        <div class="sun-chip">
+          <span class="sun-icon">☀</span>
+          <strong id="hud-sun">60</strong>
+        </div>
+        <div id="buff-pill" class="buff-pill hidden">
+          <span id="buff-label">🔥 烈焰火炬</span>
+          <strong id="buff-timer">12.0s</strong>
+        </div>
+        <div class="icon-btns">
+          <button id="btn-upgrade-toggle" class="mini-btn" title="强化升级 (B)">升级 [B]</button>
+          <button id="btn-pause-toggle" class="mini-btn" title="暂停游戏 (ESC)">暂停 [ESC]</button>
+          <button id="btn-hud-toggle" class="mini-btn" title="纯净画面 (H)">纯净 [H]</button>
+          <button id="btn-mute" class="mini-btn" title="静音切换 (M)">🔊</button>
+        </div>
+      </div>
+
+      <!-- Center Toast Banner -->
+      <div id="center-banner" class="center-banner hidden">
+        <div id="banner-title">第 1 关 · 午夜前哨</div>
+        <div id="banner-sub">左键扫射 · 射击空投补给 · ESC 暂停</div>
+      </div>
+
+      <!-- Bottom Center: Defense HP, RPM Tachometer, Heat & Skills -->
+      <div class="hud-bottom">
+        <div class="bottom-bars">
+          <div class="bar-group">
+            <div class="bar-label">
+              <span>防线耐久</span>
+              <strong id="hud-hp-text">100 / 100</strong>
+            </div>
+            <div class="bar-track hp-track">
+              <div id="hud-hp-fill" class="bar-fill hp-fill"></div>
+            </div>
+          </div>
+
+          <div class="rpm-readout">
+            <div class="rpm-num" id="hud-rpm">1200</div>
+            <div class="rpm-unit" id="hud-rpm-unit">RPM 射速</div>
+          </div>
+
+          <div class="bar-group">
+            <div class="bar-label">
+              <span>枪管温度</span>
+              <strong id="hud-heat-text">0%</strong>
+            </div>
+            <div class="bar-track heat-track">
+              <div id="hud-heat-fill" class="bar-fill heat-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="skills-row">
+          <div class="skill-chip" id="skill-cherry">
+            <span class="kcap">Q</span>
+            <span class="sname">樱桃空袭</span>
+            <span class="scd" id="cd-cherry">就绪</span>
+          </div>
+          <div class="skill-chip" id="skill-jalapeno">
+            <span class="kcap">E</span>
+            <span class="sname">火爆清道</span>
+            <span class="scd" id="cd-jalapeno">就绪</span>
+          </div>
+          <div class="skill-chip" id="skill-vent">
+            <span class="kcap">R</span>
+            <span class="sname">强效散热</span>
+            <span class="scd">随时</span>
+          </div>
+          <div class="skill-chip" id="skill-esc">
+            <span class="kcap">ESC</span>
+            <span class="sname">暂停菜单</span>
+            <span class="scd">随时</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ESC PAUSE MENU -->
+    <div id="pause-screen" class="overlay-modal hidden">
+      <div class="modal-card pause-card">
+        <div class="badge-line">PAUSED · 游戏已暂停</div>
+        <h1>防线暂停</h1>
+        <p class="tagline" id="pause-meta">闯关模式 · 普通难度 · 第 1 关</p>
+        <p class="hint-sub hidden" id="pause-by-note"></p>
+
+        <div class="pause-actions">
+          <button id="btn-resume" class="btn-primary">▶ 继续战斗 [ESC]</button>
+          <button id="btn-pause-upgrade" class="btn-secondary">🔧 打开强化升级 [B]</button>
+          <button id="btn-pause-restart" class="btn-secondary">🔄 重新开始本局</button>
+          <button id="btn-pause-lobby" class="btn-danger-ghost">🏠 返回主菜单 / 联机大厅</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- UPGRADE MODAL (Press B) -->
+    <div id="upgrade-modal" class="overlay-modal hidden">
+      <div class="modal-card upgrade-card">
+        <div class="modal-head">
+          <div>
+            <h2>机枪阵地强化升级</h2>
+            <p class="sub">共享阳光强化火力 · 当前可用：<strong class="sun-hl" id="upg-sun">60</strong> ☀</p>
+          </div>
+          <button id="btn-close-upgrade" class="close-x">继续战斗 [B]</button>
+        </div>
+
+        <div class="upgrade-grid">
+          <button class="upg-item" data-upg="rpm">
+            <div class="upg-top">
+              <span class="upg-name">⚡ 突破射速极限</span>
+              <span class="upg-lv" id="lv-rpm">Lv.1 / 5</span>
+            </div>
+            <div class="upg-desc">大幅提升机枪射手最高射速，联机双炮协同撕碎尸潮！</div>
+            <div class="upg-cost" id="cost-rpm">☀ 60</div>
+          </button>
+
+          <button class="upg-item" data-upg="cooling">
+            <div class="upg-top">
+              <span class="upg-name">💨 高压水冷散热</span>
+              <span class="upg-lv" id="lv-cooling">Lv.1 / 5</span>
+            </div>
+            <div class="upg-desc">降低持续扫射产热并大幅加快枪管冷却速度</div>
+            <div class="upg-cost" id="cost-cooling">☀ 50</div>
+          </button>
+
+          <button class="upg-item" data-upg="damage">
+            <div class="upg-top">
+              <span class="upg-name">🟢 重火力穿甲豌豆</span>
+              <span class="upg-lv" id="lv-damage">Lv.1 / 5</span>
+            </div>
+            <div class="upg-desc">提升单颗豌豆伤害与击退力，满级附带穿透效果</div>
+            <div class="upg-cost" id="cost-damage">☀ 65</div>
+          </button>
+
+          <button class="upg-item" data-upg="repair">
+            <div class="upg-top">
+              <span class="upg-name">🛡️ 坚果木墙修补</span>
+              <span class="upg-lv" id="lv-repair">立即生效</span>
+            </div>
+            <div class="upg-desc">恢复 42% 防线耐久并提升耐久上限</div>
+            <div class="upg-cost" id="cost-repair">☀ 45</div>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- START / LAN CO-OP LOBBY OVERLAY -->
+    <div id="start-screen" class="overlay-modal">
+      <div class="modal-card lobby-card">
+        <div class="badge-line">THREE.JS 3D · 局域网双人联机 × 抢滩夜战</div>
+        <h1>双联机枪射手防线</h1>
+        <p class="tagline">“每分钟射速 1200 是 MG42 的极限，但不是机枪射手的极限！”</p>
+
+        <!-- Play Mode Tabs: LAN Co-op (Default Highlight!) vs Solo -->
+        <div class="seg-tabs" id="play-tabs">
+          <button class="seg-btn active" data-play="lan">🌐 局域网双人联机（一人一炮）</button>
+          <button class="seg-btn" data-play="solo">🎮 单人双控</button>
+        </div>
+
+        <!-- Game Mode & Difficulty Config (Shared by Solo & LAN Host) -->
+        <div class="config-block" id="match-config-block">
+          <div class="cfg-row">
+            <span class="cfg-label">游戏模式</span>
+            <div class="choice-group" id="mode-choices">
+              <button class="choice-btn active" data-mode="campaign">🏆 闯关模式 (5关)</button>
+              <button class="choice-btn" data-mode="endless">♾️ 无尽模式</button>
+            </div>
+          </div>
+
+          <div class="cfg-row" id="stage-select-row">
+            <span class="cfg-label">起始关卡</span>
+            <div class="stage-pills" id="stage-choices">
+              <button class="stage-btn active" data-stage="1">1 午夜前哨</button>
+              <button class="stage-btn" data-stage="2">2 栅栏突袭</button>
+              <button class="stage-btn" data-stage="3">3 铁桶军团</button>
+              <button class="stage-btn" data-stage="4">4 尸潮狂澜</button>
+              <button class="stage-btn" data-stage="5">5 巨人决战</button>
+            </div>
+          </div>
+
+          <div class="cfg-row">
+            <span class="cfg-label">难度选择</span>
+            <div class="choice-group" id="diff-choices">
+              <button class="choice-btn" data-diff="easy">🌿 简单</button>
+              <button class="choice-btn active" data-diff="normal">⚔️ 普通</button>
+              <button class="choice-btn" data-diff="hard">💀 困难</button>
+            </div>
+          </div>
+          <div class="cfg-desc" id="cfg-summary">标准平衡体验 · 5 大夜间防线关卡逐关迎战巨人 Boss</div>
+        </div>
+
+        <!-- SOLO PANEL -->
+        <div id="solo-panel" class="panel-section hidden">
+          <div class="start-actions">
+            <button id="btn-start-solo" class="btn-primary">▶ 开始单人防守</button>
+          </div>
+        </div>
+
+        <!-- LAN MULTIPLAYER PANEL -->
+        <div id="lan-panel" class="panel-section">
+          <div class="lan-addr-bar">
+            <span>局域网访问地址：</span>
+            <code id="lan-url-text">正在检测局域网 IP...</code>
+            <button id="btn-copy-lan" class="tiny-btn">复制</button>
+          </div>
+
+          <!-- Not in a room yet -->
+          <div id="lan-entry-view">
+            <div class="lan-split">
+              <div class="lan-box">
+                <div class="lan-box-title">🟢 创建房间（1P · 左侧机枪射手）</div>
+                <p class="lan-box-desc">作为房主选择模式与难度，控制左侧豌豆机枪射手。</p>
+                <button id="btn-create-room" class="btn-primary full-w">创建局域网房间</button>
+              </div>
+
+              <div class="lan-box">
+                <div class="lan-box-title">🟠 加入房间（2P · 右侧机枪射手）</div>
+                <div class="join-input-row">
+                  <input id="input-room-code" type="text" maxlength="6" placeholder="输入房间号 (如 AB42)" />
+                  <button id="btn-join-room" class="btn-accent">加入</button>
+                </div>
+                <div class="lan-rooms-wrap">
+                  <div class="lan-rooms-head">
+                    <span>局域网在线房间</span>
+                    <button id="btn-refresh-rooms" class="tiny-btn">刷新</button>
+                  </div>
+                  <div id="lan-room-list" class="lan-room-list">
+                    <div class="empty-rooms">暂无开放房间，可先在左侧创建</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="lan-error" class="lan-error hidden"></div>
+          </div>
+
+          <!-- Inside a LAN Room Waiting Lobby -->
+          <div id="lan-room-view" class="hidden">
+            <div class="room-banner">
+              <div>
+                <span class="room-label">房间号</span>
+                <strong class="room-code-big" id="lobby-room-code">----</strong>
+              </div>
+              <button id="btn-leave-room" class="tiny-btn danger">退出房间</button>
+            </div>
+
+            <div class="squad-slots">
+              <div class="slot-card p1" id="slot-p1">
+                <div class="slot-tag">1P · 左侧机枪射手（房主）</div>
+                <div class="slot-status" id="slot-p1-status">已就位 ✓</div>
+              </div>
+              <div class="slot-card p2" id="slot-p2">
+                <div class="slot-tag">2P · 右侧机枪射手（队友）</div>
+                <div class="slot-status waiting" id="slot-p2-status">等待局域网好友加入...</div>
+              </div>
+            </div>
+
+            <div class="start-actions" id="host-start-row">
+              <button id="btn-lan-start" class="btn-primary">▶ 开始双人联机防守</button>
+            </div>
+            <div class="guest-wait-note hidden" id="guest-wait-note">
+              已作为 <strong>2P 右侧机枪射手</strong> 加入房间，等待房主（1P）开始游戏...
+            </div>
+          </div>
+        </div>
+
+        <div class="controls-strip">
+          <span><span class="kcap">左键</span> 扫射</span>
+          <span><span class="kcap">右键</span> 放大</span>
+          <span><span class="kcap">Q/E</span> 樱桃/辣椒</span>
+          <span><span class="kcap">R</span> 散热</span>
+          <span><span class="kcap">B</span> 升级</span>
+          <span><span class="kcap">ESC</span> 暂停</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- VICTORY SCREEN (Campaign Cleared!) -->
+    <div id="victory-screen" class="overlay-modal hidden">
+      <div class="modal-card victory-card">
+        <div class="badge-line">VICTORY · 守夜成功</div>
+        <h1>🎉 闯关胜利！</h1>
+        <p class="tagline" id="victory-sub">成功击退全部 5 大夜间尸潮，守住了花园防线！</p>
+        <div class="final-stats">
+          <div><span>通关难度</span><strong id="vic-diff">普通</strong></div>
+          <div><span>总击杀数</span><strong id="vic-kills">0</strong></div>
+          <div><span>最终得分</span><strong id="vic-score">0</strong></div>
+        </div>
+        <div class="start-actions">
+          <button id="btn-vic-endless" class="btn-accent">♾️ 挑战无尽模式</button>
+          <button id="btn-vic-replay" class="btn-primary">🔄 再闯一次</button>
+          <button id="btn-vic-lobby" class="btn-secondary">返回大厅</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME OVER SCREEN -->
+    <div id="gameover-screen" class="overlay-modal hidden">
+      <div class="modal-card gameover-card">
+        <div class="badge-line danger">防线失守 · THE ZOMBIES ATE YOUR BRAINS</div>
+        <h1>夜战结束</h1>
+        <div class="final-stats">
+          <div><span id="go-progress-label">坚守波次</span><strong id="go-wave">1</strong></div>
+          <div><span>消灭僵尸</span><strong id="go-kills">0</strong></div>
+          <div><span>最终得分</span><strong id="go-score">0</strong></div>
+        </div>
+        <div class="start-actions">
+          <button id="btn-retry-same" class="btn-primary">🔄 重新挑战</button>
+          <button id="btn-go-lobby" class="btn-secondary">🏠 返回主菜单 / 联机大厅</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
