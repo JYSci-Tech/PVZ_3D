@@ -42,9 +42,7 @@ const hudScoreEl = document.getElementById('hud-score');
 const hudComboEl = document.getElementById('hud-combo');
 const hudPeerStatusEl = document.getElementById('hud-peer-status');
 const hudSunEl = document.getElementById('hud-sun');
-const buffPillEl = document.getElementById('buff-pill');
-const buffLabelEl = document.getElementById('buff-label');
-const buffTimerEl = document.getElementById('buff-timer');
+const buffBarEl = document.getElementById('buff-bar');
 
 const hudHpTextEl = document.getElementById('hud-hp-text');
 const hudHpFillEl = document.getElementById('hud-hp-fill');
@@ -196,9 +194,12 @@ const state = {
     smokeTimer: 0,
   },
 
-  // Active Shared Supply Buff
-  buffType: 'normal',
-  buffTimer: 0,
+  // Active Stackable Shared Supply Buffs (Fire + Ice + Overdrive all stack independently & simultaneously!)
+  buffs: {
+    fire: { stacks: 0, timer: 0 },
+    ice: { stacks: 0, timer: 0 },
+    overdrive: { stacks: 0, timer: 0 },
+  },
 
   // Local Tactical Skills
   cherryCd: 0,
@@ -241,46 +242,80 @@ const state = {
   },
 };
 
+const MAX_UPGRADE_LEVEL = 10;
+const MAX_BUFF_STACKS = 5;
+
 const UPGRADE_COSTS = {
-  rpm: [60, 100, 150, 220],
-  cooling: [50, 85, 130, 190],
-  damage: [65, 110, 165, 240],
+  rpm: [60, 95, 135, 185, 245, 320, 410, 520, 660],
+  cooling: [50, 80, 115, 160, 215, 280, 360, 460, 580],
+  damage: [65, 105, 150, 205, 270, 350, 450, 570, 720],
   repair: 45,
 };
 
-// In Solo mode, combined twin-turret RPM is 1380 -> 2460.
-// In LAN Co-op (1 player = 1 turret), each individual turret runs 1080 -> 1860 RPM (up to 3720 RPM combined!)
-const SOLO_RPM_TIERS = [1380, 1640, 1900, 2160, 2460];
-const COOP_SINGLE_RPM_TIERS = [1080, 1280, 1480, 1680, 1860];
-const DAMAGE_TIERS = [22, 28, 35, 44, 54];
+// Lv.1 -> Lv.10 Progression Curves!
+const SOLO_RPM_TIERS = [1380, 1580, 1780, 1980, 2200, 2440, 2700, 2980, 3280, 3600];
+const COOP_SINGLE_RPM_TIERS = [1080, 1240, 1400, 1580, 1760, 1960, 2180, 2400, 2650, 2920];
+const DAMAGE_TIERS = [22, 27, 33, 40, 48, 58, 70, 84, 100, 120];
 
 function getDiffCfg() {
   return DIFFICULTIES[state.difficulty] || DIFFICULTIES.normal;
 }
 
 function getLocalTurretSide() {
-  // Returns -1 (Left) for 1P Host, +1 (Right) for 2P Guest, 0 (Both) for Solo
   if (!state.isCoop) return 0;
   return state.playerSlot === 0 ? -1 : 1;
 }
 
-function getMaxRpm() {
-  const tiers = state.isCoop ? COOP_SINGLE_RPM_TIERS : SOLO_RPM_TIERS;
-  if (state.buffType === 'overdrive' && state.buffTimer > 0) {
-    return state.isCoop ? 2100 : 2640;
-  }
-  return tiers[state.upgrades.rpm - 1];
+function getPierceCount() {
+  const lv = state.upgrades.damage;
+  if (lv >= 10) return 3;
+  if (lv >= 8) return 2;
+  if (lv >= 5) return 1;
+  return 0;
 }
 
-function getPeaDamage() {
-  const base = DAMAGE_TIERS[state.upgrades.damage - 1];
-  if (state.buffType === 'fire' && state.buffTimer > 0) return base * 1.55;
+function getBaseRpm() {
+  const tiers = state.isCoop ? COOP_SINGLE_RPM_TIERS : SOLO_RPM_TIERS;
+  return tiers[Math.min(tiers.length - 1, Math.max(0, state.upgrades.rpm - 1))];
+}
+
+function getMaxRpm() {
+  const base = getBaseRpm();
+  const odStacks = state.buffs.overdrive.timer > 0 ? state.buffs.overdrive.stacks : 0;
+  if (odStacks > 0) {
+    // Each stacked Overdrive drop adds +30% RPM on top of current upgrade level!
+    return Math.round(base * (1 + odStacks * 0.30));
+  }
   return base;
 }
 
+function getPeaDamage() {
+  const base = DAMAGE_TIERS[Math.min(DAMAGE_TIERS.length - 1, Math.max(0, state.upgrades.damage - 1))];
+  const fireStacks = state.buffs.fire.timer > 0 ? state.buffs.fire.stacks : 0;
+  const iceStacks = state.buffs.ice.timer > 0 ? state.buffs.ice.stacks : 0;
+  // Fire stacks add +45% dmg each; Ice stacks add +18% shatter dmg each — and they stack together!
+  return base * (1 + fireStacks * 0.45 + iceStacks * 0.18);
+}
+
 function getActiveFireMode() {
-  if (state.buffType !== 'normal' && state.buffTimer > 0) return state.buffType;
+  const hasFire = state.buffs.fire.timer > 0 && state.buffs.fire.stacks > 0;
+  const hasIce = state.buffs.ice.timer > 0 && state.buffs.ice.stacks > 0;
+  const hasOd = state.buffs.overdrive.timer > 0 && state.buffs.overdrive.stacks > 0;
+  if (hasFire && hasIce) return 'frostfire';
+  if (hasFire) return 'fire';
+  if (hasIce) return 'ice';
+  if (hasOd) return 'overdrive';
   return 'normal';
+}
+
+function getHeatBuildFactor() {
+  // Smooth curve from 1.0 (Lv.1) down to 0.25 (Lv.10)
+  return Math.max(0.25, 1 - (state.upgrades.cooling - 1) * 0.083);
+}
+
+function getCoolRateMult() {
+  // Smooth curve from 1.0x (Lv.1) up to 3.25x (Lv.10)
+  return 1 + (state.upgrades.cooling - 1) * 0.25;
 }
 
 function isAuthority() {
@@ -574,17 +609,29 @@ function applySupplyBuffLocal(info, { broadcast = false } = {}) {
   if (info.type === 'repair') {
     if (isAuthority()) {
       state.hp = Math.min(state.maxHp, state.hp + Math.round(state.maxHp * 0.35));
-      state.sun += 60;
+      state.sun += 65;
     }
-    showBanner('❤️ 坚果防线修补 +60 阳光！', '木墙耐久已恢复，继续守住夜晚防线', { duration: 2.6 });
-  } else {
-    state.buffType = info.type;
-    state.buffTimer = info.type === 'overdrive' ? 10.5 : 12.5;
+    showBanner('❤️ 坚果防线修补 +65 阳光！', '木墙耐久已恢复，继续守住夜晚防线', { duration: 2.6 });
+  } else if (state.buffs[info.type]) {
+    const slot = state.buffs[info.type];
+    const addDur = info.type === 'overdrive' ? 10.5 : 12.5;
+    slot.stacks = Math.min(MAX_BUFF_STACKS, (slot.timer > 0 ? slot.stacks : 0) + 1);
+    slot.timer = Math.min(35, slot.timer + addDur);
+
     if (info.type === 'overdrive') {
       state.heat = 0;
       state.overheated = false;
     }
-    showBanner(info.label, '全队空投补给已激活！倾泻火力！', { duration: 2.8 });
+
+    const activeCount = ['fire', 'ice', 'overdrive'].filter((k) => state.buffs[k].timer > 0).length;
+    const isFrostFire = state.buffs.fire.timer > 0 && state.buffs.ice.timer > 0;
+    const title = isFrostFire
+      ? `✨ 冰火叠加 · ${info.label.split(' ')[0]} ×${slot.stacks}！`
+      : `${info.label.split(' (')[0]} ×${slot.stacks}！`;
+    const sub = activeCount >= 2
+      ? `多重空投增益同时生效中（时长已叠加至 ${slot.timer.toFixed(0)}s）！`
+      : `空投属性已叠加（当前 ${slot.stacks} 层 · 剩余 ${slot.timer.toFixed(0)}s）！`;
+    showBanner(title, sub, { duration: 2.8 });
   }
 
   if (broadcast && state.isCoop && net.isHost()) {
@@ -688,13 +735,40 @@ function refreshUpgradeUI() {
 
   ['rpm', 'cooling', 'damage'].forEach((key) => {
     const lv = state.upgrades[key];
-    const maxed = lv >= 5;
+    const maxed = lv >= MAX_UPGRADE_LEVEL;
     const cost = maxed ? 0 : UPGRADE_COSTS[key][lv - 1];
-    document.getElementById(`lv-${key}`).textContent = maxed ? 'MAX' : `Lv.${lv} / 5`;
+    document.getElementById(`lv-${key}`).textContent = maxed ? 'MAX (10)' : `Lv.${lv} / ${MAX_UPGRADE_LEVEL}`;
     document.getElementById(`cost-${key}`).textContent = maxed ? '已满级' : `☀ ${cost}`;
     const btn = document.querySelector(`.upg-item[data-upg="${key}"]`);
     if (btn) btn.disabled = maxed || state.sun < cost;
   });
+
+  // Live stat previews inside upgrade cards
+  const tiers = state.isCoop ? COOP_SINGLE_RPM_TIERS : SOLO_RPM_TIERS;
+  const curRpm = tiers[state.upgrades.rpm - 1];
+  const nextRpm = state.upgrades.rpm < MAX_UPGRADE_LEVEL ? tiers[state.upgrades.rpm] : null;
+  const descRpm = document.getElementById('desc-rpm');
+  if (descRpm) {
+    descRpm.textContent = nextRpm
+      ? `当前基础射速 ${curRpm} RPM → 升级至 ${nextRpm} RPM（满级 ${tiers[MAX_UPGRADE_LEVEL - 1]}）`
+      : `已达满级极限射速 ${curRpm} RPM（可与空投超频继续叠加！）`;
+  }
+
+  const descCool = document.getElementById('desc-cooling');
+  if (descCool) {
+    const heatPct = Math.round((1 - getHeatBuildFactor()) * 100);
+    descCool.textContent = `当前产热 -${heatPct}% · 冷却速度 ${getCoolRateMult().toFixed(2)}×（最高 10 级）`;
+  }
+
+  const descDmg = document.getElementById('desc-damage');
+  if (descDmg) {
+    const curDmg = DAMAGE_TIERS[state.upgrades.damage - 1];
+    const nextDmg = state.upgrades.damage < MAX_UPGRADE_LEVEL ? DAMAGE_TIERS[state.upgrades.damage] : null;
+    const pierce = getPierceCount();
+    descDmg.textContent = nextDmg
+      ? `当前单发 ${curDmg} 伤 / 穿透 ${pierce} → 升级 ${nextDmg} 伤（Lv.5/8/10 增穿透）`
+      : `满级重炮：单发 ${curDmg} 伤 + 3 重穿透（可与烈焰/寒冰叠加！）`;
+  }
 
   const repairBtn = document.querySelector('.upg-item[data-upg="repair"]');
   if (repairBtn) {
@@ -718,7 +792,7 @@ function buyUpgrade(key, { fromNetwork = false } = {}) {
     sound.playPowerup();
   } else {
     const lv = state.upgrades[key];
-    if (lv >= 5) return;
+    if (lv >= MAX_UPGRADE_LEVEL) return;
     const cost = UPGRADE_COSTS[key][lv - 1];
     if (state.sun < cost) return;
     state.sun -= cost;
@@ -777,8 +851,11 @@ function startGame({ gameMode = lobby.gameMode, difficulty = lobby.difficulty, s
   state.combo = 0;
   state.heat = 0;
   state.overheated = false;
-  state.buffType = 'normal';
-  state.buffTimer = 0;
+  state.buffs = {
+    fire: { stacks: 0, timer: 0 },
+    ice: { stacks: 0, timer: 0 },
+    overdrive: { stacks: 0, timer: 0 },
+  };
   state.cherryCd = 0;
   state.jalapenoCd = 0;
   state.supplySpawnTimer = 14;
@@ -1099,7 +1176,9 @@ net.on('relay', (p) => {
       mode: p.mode,
       damage: getPeaDamage(),
       speed: p.mode === 'overdrive' ? 76 : 66,
-      pierce: state.upgrades.damage >= 5 ? 1 : 0,
+      pierce: getPierceCount(),
+      fireStacks: state.buffs.fire.timer > 0 ? state.buffs.fire.stacks : 0,
+      iceStacks: state.buffs.ice.timer > 0 ? state.buffs.ice.stacks : 0,
       owner: 'remote',
       // Host validates actual damage for remote (2P) peas; Guest renders Host's peas visually!
       visualOnly: !isAuthority(),
@@ -1122,9 +1201,13 @@ net.on('relay', (p) => {
     state.waveTitle = p.wt || state.waveTitle;
     state.remoteRemaining = p.rem || 0;
     if (p.upg) state.upgrades = p.upg;
-    if (p.bt) {
-      state.buffType = p.bt;
-      state.buffTimer = p.btime || 0;
+    if (p.bf) {
+      ['fire', 'ice', 'overdrive'].forEach((k) => {
+        if (p.bf[k]) {
+          state.buffs[k].stacks = p.bf[k][0] || 0;
+          state.buffs[k].timer = p.bf[k][1] || 0;
+        }
+      });
     }
     updateHudNumbers();
     if (state.upgradeOpen) refreshUpgradeUI();
@@ -1537,13 +1620,17 @@ function updateProjectilesAndHits(dt) {
           headshot: zHit.headshot,
           impulseDir: velDir,
           mode: p.mode,
+          iceStacks: p.iceStacks || 0,
         });
         const armorBroken = hadArmor && zHit.zombie.armorHp <= 0;
 
-        if (p.mode === 'fire') {
-          const splashKills = zombies.applyAreaDamage(zHit.point, 2.35, p.damage * 0.45, {
-            knockback: 5,
-            mode: 'fire',
+        // Stacked Fire Peas deal expanding AoE splash (even when combined with Ice & Overdrive!)
+        if (p.fireStacks > 0) {
+          const splashRad = 2.2 + p.fireStacks * 0.55;
+          const splashMult = 0.42 + p.fireStacks * 0.14;
+          const splashKills = zombies.applyAreaDamage(zHit.point, splashRad, p.damage * splashMult, {
+            knockback: 4 + p.fireStacks * 1.4,
+            mode: p.iceStacks > 0 ? 'frostfire' : 'fire',
             explosive: false,
           });
           splashKills.forEach((zk) => {
@@ -1553,7 +1640,7 @@ function updateProjectilesAndHits(dt) {
                 t: 'z_kill',
                 id: zk.id,
                 headshot: false,
-                mode: 'fire',
+                mode: p.mode,
                 explosive: false,
                 dir: [velDir.x, velDir.y, velDir.z],
                 pos: [zk.pos.x, zk.pos.y + 1.0, zk.pos.z],
@@ -1704,13 +1791,17 @@ function animate() {
   const canFire = state.isFiring && !state.overheated && !state.manualVenting && !state.gameOver && !state.victory && !state.upgradeOpen;
   const maxRpm = getMaxRpm();
 
+  const hasOverdrive = state.buffs.overdrive.timer > 0 && state.buffs.overdrive.stacks > 0;
+  const activeFireStacks = state.buffs.fire.timer > 0 ? state.buffs.fire.stacks : 0;
+  const activeIceStacks = state.buffs.ice.timer > 0 ? state.buffs.ice.stacks : 0;
+
   if (canFire) {
     state.spinUp = Math.min(1, state.spinUp + dt * 1.65);
     const baseStartRpm = state.isCoop ? 920 : 1120;
     state.currentRpm = THREE.MathUtils.lerp(baseStartRpm, maxRpm, Math.pow(state.spinUp, 0.72));
 
-    if (mode !== 'overdrive') {
-      const coolFactor = (1 - (state.upgrades.cooling - 1) * 0.14) * diff.heatMult;
+    if (!hasOverdrive) {
+      const coolFactor = getHeatBuildFactor() * diff.heatMult;
       state.heat = Math.min(1, state.heat + dt * 0.20 * coolFactor);
       if (state.heat >= 1) {
         state.overheated = true;
@@ -1719,16 +1810,16 @@ function animate() {
         showBanner('🔥 枪管过热！', '正在高压喷汽冷却（按 R 可随时手动散热）', { duration: 1.8, danger: true });
       }
     } else {
-      state.heat = Math.max(0, state.heat - dt * 0.6);
+      state.heat = Math.max(0, state.heat - dt * 0.8);
     }
 
     const rps = state.currentRpm / 60;
     state.fireAccumulator += dt * rps;
-    const shotsThisFrame = Math.min(5, Math.floor(state.fireAccumulator));
+    const shotsThisFrame = Math.min(10, Math.floor(state.fireAccumulator));
     state.fireAccumulator -= shotsThisFrame;
 
     for (let s = 0; s < shotsThisFrame; s++) {
-      const rpmRatio = Math.max(0, Math.min(1, (state.currentRpm - 900) / 1400));
+      const rpmRatio = Math.max(0, Math.min(1, (state.currentRpm - 900) / 2600));
       const fired = localSide === 0
         ? gatlingPeas.fireNext(mode, rpmRatio)
         : gatlingPeas.fireSide(localSide, mode, rpmRatio);
@@ -1743,8 +1834,10 @@ function animate() {
       vfx.spawnPea(fired.muzzlePos, tmpMuzzleDir, {
         mode,
         damage: getPeaDamage(),
-        speed: mode === 'overdrive' ? 76 : 66,
-        pierce: state.upgrades.damage >= 5 ? 1 : 0,
+        speed: hasOverdrive ? 78 : 66,
+        pierce: getPierceCount(),
+        fireStacks: activeFireStacks,
+        iceStacks: activeIceStacks,
         owner: 'local',
         visualOnly: !isAuthority(),
       });
@@ -1786,7 +1879,7 @@ function animate() {
     state.currentRpm = THREE.MathUtils.lerp(state.currentRpm, 0, Math.min(1, dt * 8));
     state.fireAccumulator = 0;
 
-    const coolMult = (1 + (state.upgrades.cooling - 1) * 0.22) / diff.heatMult;
+    const coolMult = getCoolRateMult() / diff.heatMult;
     const baseCool = state.overheated ? 0.48 : state.manualVenting ? 0.68 : 0.30;
     state.heat = Math.max(0, state.heat - dt * baseCool * coolMult);
     if (state.overheated && state.heat <= 0.12) state.overheated = false;
@@ -1901,11 +1994,14 @@ function animate() {
     }
   }
 
-  // Buff & Cooldown Timers
-  if (state.buffTimer > 0) {
-    state.buffTimer = Math.max(0, state.buffTimer - dt);
-    if (state.buffTimer <= 0) state.buffType = 'normal';
-  }
+  // Independent Stackable Supply Buff Timers
+  ['fire', 'ice', 'overdrive'].forEach((k) => {
+    const slot = state.buffs[k];
+    if (slot.timer > 0) {
+      slot.timer = Math.max(0, slot.timer - dt);
+      if (slot.timer <= 0) slot.stacks = 0;
+    }
+  });
   if (state.cherryCd > 0) state.cherryCd = Math.max(0, state.cherryCd - dt);
   if (state.jalapenoCd > 0) state.jalapenoCd = Math.max(0, state.jalapenoCd - dt);
   if (state.comboTimer > 0) {
@@ -1981,8 +2077,11 @@ function animate() {
           wt: state.waveTitle,
           rem: state.waveQueue.length + zombies.getLivingCount(),
           upg: state.upgrades,
-          bt: state.buffType,
-          btime: Math.round(state.buffTimer * 10) / 10,
+          bf: {
+            fire: [state.buffs.fire.stacks, Math.round(state.buffs.fire.timer * 10) / 10],
+            ice: [state.buffs.ice.stacks, Math.round(state.buffs.ice.timer * 10) / 10],
+            overdrive: [state.buffs.overdrive.stacks, Math.round(state.buffs.overdrive.timer * 10) / 10],
+          },
         });
       }
     }
@@ -2010,18 +2109,29 @@ function animate() {
 
   const displayRpm = canFire ? Math.round(state.currentRpm) : getMaxRpm();
   hudRpmEl.textContent = displayRpm;
-  hudRpmEl.className = 'rpm-num' + (mode === 'overdrive' ? ' overdrive' : state.heat > 0.65 ? ' hot' : '');
-  hudHeatTextEl.textContent = mode === 'overdrive' ? '∞ 液冷' : `${Math.round(state.heat * 100)}%`;
-  hudHeatFillEl.style.width = mode === 'overdrive' ? (canFire ? '24%' : '0%') : `${Math.round(state.heat * 100)}%`;
+  hudRpmEl.className = 'rpm-num' + (hasOverdrive ? ' overdrive' : state.heat > 0.65 ? ' hot' : '');
+  hudHeatTextEl.textContent = hasOverdrive ? '∞ 液冷' : `${Math.round(state.heat * 100)}%`;
+  hudHeatFillEl.style.width = hasOverdrive ? (canFire ? '24%' : '0%') : `${Math.round(state.heat * 100)}%`;
 
-  if (state.buffTimer > 0 && state.buffType !== 'normal') {
-    buffPillEl.classList.remove('hidden');
-    const names = { fire: '🔥 烈焰火炬', ice: '❄️ 寒冰减速', overdrive: '⚡ 极速超频' };
-    buffLabelEl.textContent = names[state.buffType] || '';
-    buffTimerEl.textContent = `${state.buffTimer.toFixed(1)}s`;
-    overdriveGlowEl.className = `active ${state.buffType}`;
+  // Render simultaneous stackable buff pills (Fire ×N + Ice ×N + Overdrive ×N!)
+  const buffMeta = [
+    { key: 'fire', label: '🔥 烈焰', cls: 'fire' },
+    { key: 'ice', label: '❄️ 寒冰', cls: 'ice' },
+    { key: 'overdrive', label: '⚡ 超频', cls: 'overdrive' },
+  ];
+  const activeBuffs = buffMeta.filter((b) => state.buffs[b.key].timer > 0 && state.buffs[b.key].stacks > 0);
+  if (activeBuffs.length > 0) {
+    buffBarEl.classList.remove('hidden');
+    buffBarEl.innerHTML = activeBuffs
+      .map((b) => {
+        const s = state.buffs[b.key];
+        return `<div class="buff-pill ${b.cls}"><span>${b.label}</span><span class="buff-stack">×${s.stacks}</span><strong>${s.timer.toFixed(1)}s</strong></div>`;
+      })
+      .join('');
+    overdriveGlowEl.className = `active ${mode}`;
   } else {
-    buffPillEl.classList.add('hidden');
+    buffBarEl.classList.add('hidden');
+    buffBarEl.innerHTML = '';
     overdriveGlowEl.className = '';
   }
 

@@ -29,6 +29,7 @@ export class VFXManager {
       normal: new THREE.MeshBasicMaterial({ color: '#8eff2c' }),
       fire: new THREE.MeshBasicMaterial({ color: '#ff8a1f' }),
       ice: new THREE.MeshBasicMaterial({ color: '#5eeeff' }),
+      frostfire: new THREE.MeshBasicMaterial({ color: '#ff66e8' }),
       overdrive: new THREE.MeshBasicMaterial({ color: '#c8ff3d' }),
     };
 
@@ -36,10 +37,11 @@ export class VFXManager {
       normal: new THREE.Color('#6ee81c'),
       fire: new THREE.Color('#ff5a10'),
       ice: new THREE.Color('#38dcff'),
+      frostfire: new THREE.Color('#ff4fd8'),
       overdrive: new THREE.Color('#b4ff29'),
     };
 
-    const MAX_PEAS = 180;
+    const MAX_PEAS = 300;
     for (let i = 0; i < MAX_PEAS; i++) {
       const group = new THREE.Group();
       const core = new THREE.Mesh(this.peaGeo, this.peaMaterials.normal);
@@ -76,6 +78,8 @@ export class VFXManager {
         mode: 'normal',
         damage: 20,
         pierce: 0,
+        fireStacks: 0,
+        iceStacks: 0,
         owner: 'local',
         visualOnly: false,
         hitIds: new Set(),
@@ -159,7 +163,7 @@ export class VFXManager {
     this.bombs = [];
   }
 
-  spawnPea(origin, direction, { mode = 'normal', damage = 20, speed = 64, pierce = 0, owner = 'local', visualOnly = false } = {}) {
+  spawnPea(origin, direction, { mode = 'normal', damage = 20, speed = 64, pierce = 0, fireStacks = 0, iceStacks = 0, owner = 'local', visualOnly = false } = {}) {
     const p = this.peas.find((x) => !x.active);
     if (!p) return null;
 
@@ -169,6 +173,8 @@ export class VFXManager {
     p.mode = mode;
     p.damage = damage;
     p.pierce = pierce;
+    p.fireStacks = fireStacks;
+    p.iceStacks = iceStacks;
     p.owner = owner;
     p.visualOnly = visualOnly;
     p.hitIds.clear();
@@ -178,13 +184,14 @@ export class VFXManager {
     p.vel.copy(direction).normalize().multiplyScalar(speed);
 
     p.core.material = this.peaMaterials[mode] || this.peaMaterials.normal;
+    const isBig = mode === 'fire' || mode === 'frostfire';
     p.core.scale.set(
-      mode === 'fire' ? 1.18 : 1.0,
-      mode === 'fire' ? 1.18 : 1.0,
-      mode === 'overdrive' ? 4.1 : 3.2
+      isBig ? 1.22 : 1.0,
+      isBig ? 1.22 : 1.0,
+      mode === 'overdrive' || mode === 'frostfire' ? 4.3 : 3.2
     );
     p.haloMat.color.copy(this.peaGlowColors[mode] || this.peaGlowColors.normal);
-    p.halo.scale.setScalar(mode === 'fire' ? 0.56 : mode === 'overdrive' ? 0.44 : 0.36);
+    p.halo.scale.setScalar(isBig ? 0.58 : mode === 'overdrive' ? 0.46 : 0.36);
 
     p.group.position.copy(origin);
     p.group.quaternion.setFromUnitVectors(FWD, direction.clone().normalize());
@@ -229,9 +236,9 @@ export class VFXManager {
       s.vel.x += side * (0.65 + Math.random() * 0.45) + (Math.random() - 0.5) * 0.65;
       s.vel.y += 0.95 + Math.random() * 0.85;
 
-      s.baseColor.set(mode === 'fire' ? '#a89282' : mode === 'ice' ? '#a8d4e5' : '#b2bcc8');
+      s.baseColor.set(mode === 'frostfire' ? '#b89ec8' : mode === 'fire' ? '#a89282' : mode === 'ice' ? '#a8d4e5' : '#b2bcc8');
       s.tintColor.set(
-        mode === 'fire' ? '#ff8e36' : mode === 'ice' ? '#7ce8ff' : '#a8f260'
+        mode === 'frostfire' ? '#ff70eb' : mode === 'fire' ? '#ff8e36' : mode === 'ice' ? '#7ce8ff' : '#a8f260'
       );
       s.tintFade = 0.35;
     }
@@ -277,13 +284,15 @@ export class VFXManager {
    * Vibrant pea splash droplets on zombie impact
    */
   spawnPeaSplash(origin, mode = 'normal', headshot = false) {
-    const color = mode === 'fire'
-      ? '#ff8624'
-      : mode === 'ice'
-        ? '#7cf5ff'
-        : headshot
-          ? '#d6ff4d'
-          : '#8de82e';
+    const color = mode === 'frostfire'
+      ? '#ff70e8'
+      : mode === 'fire'
+        ? '#ff8624'
+        : mode === 'ice'
+          ? '#7cf5ff'
+          : headshot
+            ? '#d6ff4d'
+            : '#8de82e';
     this.spawnSparks(origin, UP, {
       count: headshot ? 11 : 6,
       color,

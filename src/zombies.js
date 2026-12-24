@@ -359,6 +359,7 @@ export class ZombieManager {
       hitFlash: 0,
       stagger: 0,
       chillTimer: 0,
+      chillSlow: 0.45,
       attackCooldown: 0,
       lostArm: false,
       lostHead: false,
@@ -453,14 +454,19 @@ export class ZombieManager {
     return null;
   }
 
-  damageZombie(z, amount, { headshot = false, impulseDir = null, mode = 'normal', explosive = false } = {}) {
+  damageZombie(z, amount, { headshot = false, impulseDir = null, mode = 'normal', iceStacks = 0, explosive = false } = {}) {
     if (z.dead) return { killed: false, armorHit: 'none', headPopPoint: null };
 
     let armorHit = 'none';
     let dmg = amount * (headshot ? 1.9 : 1.0);
 
-    if (mode === 'ice') {
-      z.chillTimer = 4.2;
+    // Stacked Frost Peas apply deeper chill slow & longer duration (even simultaneously with Fire Peas!)
+    const effectiveIce = iceStacks > 0 ? iceStacks : (mode === 'ice' ? 1 : 0);
+    if (effectiveIce > 0) {
+      z.chillTimer = Math.max(z.chillTimer, 3.8 + effectiveIce * 1.15);
+      // 1 stack: 0.46x speed, 2: 0.38x, 3: 0.31x, 4: 0.25x, 5: 0.20x!
+      const newMult = Math.max(0.20, 0.54 - effectiveIce * 0.075);
+      z.chillSlow = z.chillTimer > 0 ? Math.min(z.chillSlow || 0.46, newMult) : newMult;
     }
 
     if (z.armorHp > 0) {
@@ -1115,8 +1121,12 @@ export class ZombieManager {
       }
 
       const chilled = z.chillTimer > 0;
-      if (chilled) z.chillTimer = Math.max(0, z.chillTimer - dt);
-      const speedMult = chilled ? 0.42 : 1.0;
+      if (chilled) {
+        z.chillTimer = Math.max(0, z.chillTimer - dt);
+      } else {
+        z.chillSlow = 0.46;
+      }
+      const speedMult = chilled ? (z.chillSlow || 0.44) : 1.0;
 
       if (z.hitFlash > 0) {
         z.hitFlash = Math.max(0, z.hitFlash - dt);

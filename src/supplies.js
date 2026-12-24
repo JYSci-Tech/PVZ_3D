@@ -4,28 +4,28 @@ import { createGlowTexture } from './textures.js';
 const DROP_TYPES = [
   {
     type: 'fire',
-    label: '🔥 烈焰火炬弹药 (12s)',
+    label: '🔥 烈焰火炬 (+1层 · 可叠加)',
     color: '#ff7b1c',
     crateColor: '#7a2f14',
     chuteColor: '#ffae42',
   },
   {
     type: 'ice',
-    label: '❄️ 寒冰减速弹药 (12s)',
+    label: '❄️ 寒冰风暴 (+1层 · 可叠加)',
     color: '#4de8ff',
     crateColor: '#1b4e6b',
     chuteColor: '#9cf5ff',
   },
   {
     type: 'overdrive',
-    label: '⚡ 2400 RPM 超频狂暴 (10s)',
+    label: '⚡ 极速超频 (+1层 · 可叠加)',
     color: '#e8ff3b',
     crateColor: '#546614',
     chuteColor: '#f2ff82',
   },
   {
     type: 'repair',
-    label: '❤️ 坚果防线修补 +60 阳光',
+    label: '❤️ 坚果防线修补 +65 阳光',
     color: '#5eff78',
     crateColor: '#255c2e',
     chuteColor: '#a8ffba',

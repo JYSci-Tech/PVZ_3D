@@ -342,6 +342,7 @@ class SingleGatlingPea {
       normal: '#beff4d',
       fire: '#ff8a24',
       ice: '#72ecff',
+      frostfire: '#ff70eb',
       overdrive: '#eaff5c',
     };
     const c = modeColors[mode] || modeColors.normal;

@@ -52,6 +52,7 @@ html, body, #app {
 }
 #overdrive-glow.fire { box-shadow: inset 0 0 100px rgba(255, 118, 28, 0.34); }
 #overdrive-glow.ice { box-shadow: inset 0 0 100px rgba(72, 228, 255, 0.30); }
+#overdrive-glow.frostfire { box-shadow: inset 0 0 110px rgba(255, 92, 226, 0.36); }
 #overdrive-glow.active { opacity: 1; }
 
 /* =====================================================================
@@ -250,17 +251,40 @@ html, body, #app {
   font-size: 15px;
 }
 
-.buff-pill {
+.buff-bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 11px;
+  flex-wrap: wrap;
+}
+.buff-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
   border-radius: 99px;
   background: rgba(255, 128, 32, 0.22);
   border: 1px solid rgba(255, 152, 54, 0.45);
   color: #ffd39c;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
+}
+.buff-pill.ice {
+  background: rgba(54, 212, 255, 0.2);
+  border-color: rgba(82, 228, 255, 0.48);
+  color: #b4f4ff;
+}
+.buff-pill.overdrive {
+  background: rgba(212, 255, 42, 0.2);
+  border-color: rgba(226, 255, 76, 0.5);
+  color: #f4ff9c;
+}
+.buff-stack {
+  padding: 0 5px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.36);
+  color: #ffffff;
+  font-size: 11px;
 }
 
 .icon-btns { display: flex; gap: 6px; pointer-events: auto; }

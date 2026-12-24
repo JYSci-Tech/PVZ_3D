@@ -59,16 +59,13 @@
         </div>
       </div>
 
-      <!-- Top Right: Sun, Buff & Quick Controls -->
+      <!-- Top Right: Sun, Stackable Buff Bar & Quick Controls -->
       <div class="hud-panel top-right">
         <div class="sun-chip">
           <span class="sun-icon">☀</span>
           <strong id="hud-sun">60</strong>
         </div>
-        <div id="buff-pill" class="buff-pill hidden">
-          <span id="buff-label">🔥 烈焰火炬</span>
-          <strong id="buff-timer">12.0s</strong>
-        </div>
+        <div id="buff-bar" class="buff-bar hidden"></div>
         <div class="icon-btns">
           <button id="btn-upgrade-toggle" class="mini-btn" title="强化升级 (B)">升级 [B]</button>
           <button id="btn-pause-toggle" class="mini-btn" title="暂停游戏 (ESC)">暂停 [ESC]</button>
@@ -169,36 +166,36 @@
           <button class="upg-item" data-upg="rpm">
             <div class="upg-top">
               <span class="upg-name">⚡ 突破射速极限</span>
-              <span class="upg-lv" id="lv-rpm">Lv.1 / 5</span>
+              <span class="upg-lv" id="lv-rpm">Lv.1 / 10</span>
             </div>
-            <div class="upg-desc">大幅提升机枪射手最高射速，联机双炮协同撕碎尸潮！</div>
+            <div class="upg-desc" id="desc-rpm">最高可升至 10 级！持续叠加射速直破 3600 RPM</div>
             <div class="upg-cost" id="cost-rpm">☀ 60</div>
           </button>
 
           <button class="upg-item" data-upg="cooling">
             <div class="upg-top">
               <span class="upg-name">💨 高压水冷散热</span>
-              <span class="upg-lv" id="lv-cooling">Lv.1 / 5</span>
+              <span class="upg-lv" id="lv-cooling">Lv.1 / 10</span>
             </div>
-            <div class="upg-desc">降低持续扫射产热并大幅加快枪管冷却速度</div>
+            <div class="upg-desc" id="desc-cooling">最高可升至 10 级！大幅降低产热并极大加快冷却</div>
             <div class="upg-cost" id="cost-cooling">☀ 50</div>
           </button>
 
           <button class="upg-item" data-upg="damage">
             <div class="upg-top">
               <span class="upg-name">🟢 重火力穿甲豌豆</span>
-              <span class="upg-lv" id="lv-damage">Lv.1 / 5</span>
+              <span class="upg-lv" id="lv-damage">Lv.1 / 10</span>
             </div>
-            <div class="upg-desc">提升单颗豌豆伤害与击退力，满级附带穿透效果</div>
+            <div class="upg-desc" id="desc-damage">最高可升至 10 级！Lv.5/8/10 逐步解锁 1/2/3 重穿透</div>
             <div class="upg-cost" id="cost-damage">☀ 65</div>
           </button>
 
           <button class="upg-item" data-upg="repair">
             <div class="upg-top">
               <span class="upg-name">🛡️ 坚果木墙修补</span>
-              <span class="upg-lv" id="lv-repair">立即生效</span>
+              <span class="upg-lv" id="lv-repair">可重复购买</span>
             </div>
-            <div class="upg-desc">恢复 42% 防线耐久并提升耐久上限</div>
+            <div class="upg-desc">恢复 42% 防线耐久并永久提升 15 点耐久上限</div>
             <div class="upg-cost" id="cost-repair">☀ 45</div>
           </button>
         </div>
